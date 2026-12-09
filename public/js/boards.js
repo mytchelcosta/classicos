@@ -20,6 +20,7 @@
     return `<svg class="sprite" aria-hidden="true" width="0" height="0" style="position:absolute">
       <defs>
         <linearGradient id="g-ivory" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fffaf0"/><stop offset=".55" stop-color="#efe3c8"/><stop offset="1" stop-color="#cdb98f"/></linearGradient>
+        <linearGradient id="g-maple" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e8cc9c"/><stop offset="1" stop-color="#c99f68"/></linearGradient>
         <linearGradient id="g-ebony" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a4038"/><stop offset=".5" stop-color="#241d18"/><stop offset="1" stop-color="#0d0a08"/></linearGradient>
       </defs>${syms}</svg>`;
   }
@@ -211,8 +212,139 @@
       ${tri}${trays}${marks}${men}${dice}${hits}</svg>`;
   }
 
+  // ---------- Trilha (Nine Men's Morris) ----------
+  // Point i = ring*8 + p, p clockwise from top-left. o: { targets: Set, sources: Set, sel, removable: Set, interactive }
+  function trilhaXY(i) {
+    const r = Math.floor(i / 8), p = i % 8, a = 50 + r * 90, b = 550 - r * 90, m = 300;
+    return [[a, a], [m, a], [b, a], [b, m], [b, b], [m, b], [a, b], [a, m]][p];
+  }
+  function trilha(view, o) {
+    o = o || {};
+    let lines = '';
+    for (let r = 0; r < 3; r++) { const a = 50 + r * 90, w = 500 - r * 180; lines += `<rect x="${a}" y="${a}" width="${w}" height="${w}"/>`; }
+    lines += '<path d="M300 50V230M300 370V550M50 300H230M370 300H550"/>';
+    const last = view.last || {};
+    let pts = '';
+    view.board.forEach((x, i) => {
+      const [cx, cy] = trilhaXY(i);
+      const cls = [];
+      if (o.sel === i) cls.push('sel');
+      if (o.sources && o.sources.has(i)) cls.push('can');
+      if (o.removable && o.removable.has(i)) cls.push('rm');
+      if (last.to === i || last.from === i || last.at === i) cls.push('last');
+      pts += `<circle class="tp" cx="${cx}" cy="${cy}" r="9"/>`;
+      if (x) pts += `<g class="tman ${x === 'w' ? 'man-w' : 'man-b'} ${cls.join(' ')}"><circle cx="${cx}" cy="${cy}" r="30"/><circle class="ring" cx="${cx}" cy="${cy}" r="18"/></g>`;
+      else if (last.at === i) pts += `<circle class="tgone" cx="${cx}" cy="${cy}" r="22"/>`;
+      if (o.targets && o.targets.has(i)) pts += `<circle class="land" cx="${cx}" cy="${cy}" r="24"/>`;
+      if (o.interactive) pts += `<circle class="hit" data-sq="${i}" cx="${cx}" cy="${cy}" r="40"/>`;
+    });
+    return `<svg class="tr-board${o.interactive ? ' live' : ''}" viewBox="0 0 600 600" role="img" aria-label="Trilha"><rect class="frame" width="600" height="600" rx="22"/><rect class="wood" x="14" y="14" width="572" height="572" rx="14"/><g class="lines">${lines}</g>${pts}</svg>`;
+  }
+
+  // ---------- Batalha naval ----------
+  // A sea grid. o: { shots: string, ships: [[cells]] (own, afloat or not), sunk: [[cells]], last: cell,
+  //   target: seat index for data attrs, interactive, win: { x, y, w } window, preview: Set (placement), bad }
+  function navalGrid(n, o) {
+    o = o || {};
+    const shots = o.shots || '.'.repeat(n * n);
+    const ship = new Map(), sunk = new Set();
+    (o.ships || []).forEach((cells, i) => cells && cells.forEach((c, k) => ship.set(c, { i, k, len: cells.length, h: cells.length > 1 && cells[1] - cells[0] === 1 })));
+    (o.sunk || []).forEach((cells) => cells.forEach((c) => sunk.add(c)));
+    const w = o.win ? o.win.w : n, x0 = o.win ? o.win.x : 0, y0 = o.win ? o.win.y : 0;
+    let html = '';
+    for (let r = y0; r < y0 + w; r++) {
+      for (let c = x0; c < x0 + w; c++) {
+        const i = r * n + c, s = shots[i];
+        const cls = ['nc'];
+        if (ship.has(i)) cls.push('ship');
+        if (sunk.has(i)) cls.push('sunk');
+        if (s === 'o') cls.push('miss');
+        if (s === 'x') cls.push('hit');
+        if (o.last === i) cls.push('last');
+        if (o.preview && o.preview.has(i)) cls.push(o.bad ? 'pv bad' : 'pv');
+        const open = s === '.' && o.interactive;
+        if (open) cls.push('open');
+        const attr = o.interactive ? ` data-cell="${i}"${o.target != null ? ` data-target="${o.target}"` : ''}` : '';
+        html += `<${o.interactive ? 'button type="button"' : 'div'} class="${cls.join(' ')}"${attr}></${o.interactive ? 'button' : 'div'}>`;
+      }
+    }
+    return `<div class="sea${o.interactive ? ' live' : ''}" style="--n:${w}">${html}</div>`;
+  }
+
+  // ---------- Campo minado ----------
+  // view: { rows, cols, cells } ('#' hidden, 'F' flag, '0'-'8', '*' blown mine, 'm' mine). o: { interactive, win: { x, y, w } }
+  function minas(view, o) {
+    o = o || {};
+    const n = view.cols, w = o.win ? o.win.w : n, h = o.win ? Math.min(o.win.w, view.rows) : view.rows;
+    const x0 = o.win ? o.win.x : 0, y0 = o.win ? o.win.y : 0;
+    let html = '';
+    for (let r = y0; r < y0 + h; r++) for (let c = x0; c < x0 + w; c++) {
+      const i = r * n + c, ch = view.cells[i];
+      const hidden = ch === '#' || ch === 'F';
+      const cls = `mc ${hidden ? 'hid' : 'opn'}${ch === 'F' ? ' flg' : ''}${ch === '*' ? ' blown' : ''}${ch === 'm' ? ' mine' : ''}${/[1-8]/.test(ch) ? ` n${ch}` : ''}${o.last === i ? ' last' : ''}`;
+      const label = /[1-8]/.test(ch) ? ch : '';
+      const tap = o.interactive && (hidden || /[1-8]/.test(ch));
+      html += tap ? `<button type="button" class="${cls}" data-cell="${i}">${label}</button>` : `<div class="${cls}">${label}</div>`;
+    }
+    return `<div class="mfield${o.interactive ? ' live' : ''}" style="--n:${w};--rows:${h}">${html}</div>`;
+  }
+
+  // ---------- Resta 1 ----------
+  const R1_ON = (i) => { const r = Math.floor(i / 7), c = i % 7; return (r >= 2 && r <= 4) || (c >= 2 && c <= 4); };
+  function r1Moves(pegs) {
+    const out = [];
+    for (let i = 0; i < 49; i++) {
+      if (!pegs[i]) continue;
+      const r = Math.floor(i / 7), c = i % 7;
+      for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const r2 = r + 2 * dr, c2 = c + 2 * dc;
+        if (r2 < 0 || r2 > 6 || c2 < 0 || c2 > 6) continue;
+        const over = (r + dr) * 7 + c + dc, to = r2 * 7 + c2;
+        if (R1_ON(to) && pegs[over] && !pegs[to]) out.push({ from: i, over, to });
+      }
+    }
+    return out;
+  }
+  // o: { interactive, sel, targets: Set, sources: Set }
+  function resta1(view, o) {
+    o = o || {};
+    const last = view.last || {};
+    let html = '';
+    for (let i = 0; i < 49; i++) {
+      if (!R1_ON(i)) { html += '<span class="r1-void"></span>'; continue; }
+      const cls = ['r1'];
+      if (view.pegs[i]) cls.push('peg');
+      if (o.sel === i) cls.push('sel');
+      if (o.sources && o.sources.has(i)) cls.push('can');
+      if (o.targets && o.targets.has(i)) cls.push('tgt');
+      if (last.to === i) cls.push('last');
+      if (last.over === i) cls.push('gone');
+      html += o.interactive ? `<button type="button" class="${cls.join(' ')}" data-hole="${i}" aria-label="${i}"></button>` : `<span class="${cls.join(' ')}"></span>`;
+    }
+    return `<div class="r1-board${o.interactive ? ' live' : ''}">${html}</div>`;
+  }
+
   // ---------- Move pickers (tap-to-select logic shared by main screen and phones) ----------
   const Pick = {
+    r1Moves,
+    // Trilha steps: place / move / remove.
+    trTargets(moves, sel) {
+      if (!moves.length) return new Set();
+      if (moves[0].type === 'place') return new Set(moves.map((m) => m.to));
+      if (moves[0].type === 'remove') return new Set();
+      return new Set(moves.filter((m) => m.from === sel).map((m) => m.to));
+    },
+    trSources(moves) { return new Set(moves.filter((m) => m.type === 'move').map((m) => m.from)); },
+    trRemovable(moves) { return new Set(moves.filter((m) => m.type === 'remove').map((m) => m.at)); },
+    // Resolve a tap on point i -> { send: move } or { sel: i | null }
+    trTap(moves, sel, i) {
+      const m0 = moves[0];
+      if (!m0) return { sel: null };
+      if (m0.type === 'place') return moves.some((m) => m.to === i) ? { send: { type: 'place', to: i } } : { sel: null };
+      if (m0.type === 'remove') return moves.some((m) => m.at === i) ? { send: { type: 'remove', at: i } } : { sel: null };
+      if (sel != null && moves.some((m) => m.from === sel && m.to === i)) return { send: { type: 'move', from: sel, to: i } };
+      return { sel: moves.some((m) => m.from === i) && sel !== i ? i : null };
+    },
     chessSources(moves) { return new Set(moves.map((m) => m.from)); },
     chessTargets(moves, from) { return new Set(moves.filter((m) => m.from === from).map((m) => m.to)); },
     needsPromo(moves, from, to) { return moves.some((m) => m.from === from && m.to === to && m.promo); },
@@ -230,5 +362,5 @@
     }
   };
 
-  global.Boards = { sprite, pieceSvg, chess, checkers, capturedRow, tile, dominoLine, die, backgammon, Pick, sqName, PIECE_NAMES };
+  global.Boards = { sprite, pieceSvg, chess, checkers, trilha, navalGrid, minas, resta1, capturedRow, tile, dominoLine, die, backgammon, Pick, sqName, PIECE_NAMES };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -35,6 +35,10 @@ Site: https://classicos.pages.dev · rooms `CLS-XXXXXXXX` · storage prefix `cla
 ## M3 — extras
 - Spectator view, saved/resumable games, more variants (e.g. American checkers, Fischer random).
 
+## Status
+- Relay: `classicos.pages.dev` and its previews are in the shared relay's GAME_SITES (mimelol#18). Done.
+- First production deploy from `main` succeeded; CLOUDFLARE_API_TOKEN is set.
+
 ## Decisions (owner, 2026-12-09)
 - Checkers: Brazilian rules.
 - Dominoes: draw from the boneyard, then pass (4 players: play or pass); match to 100 points.

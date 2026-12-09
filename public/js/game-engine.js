@@ -817,25 +817,490 @@
   })();
 
   // =====================================================================================
+  // TRILHA (Nine Men's Morris). 24 points: index = ring*8 + p, ring 0 outer .. 2 inner,
+  // p clockwise from the top-left corner (0 TL, 1 TM, 2 TR, 3 MR, 4 BR, 5 BM, 6 BL, 7 ML).
+  // 9 pieces each: place them all, then move to an adjacent point (fly at 3 pieces).
+  // A mill (3 in a row) removes an opposing piece, never one in a mill unless all are.
+  // Under 3 pieces or no legal move loses. Draw: threefold repetition or 100 plies without a capture.
+  // =====================================================================================
+  const Trilha = (function () {
+    const ADJ = [];
+    for (let i = 0; i < 24; i++) {
+      const r = Math.floor(i / 8), p = i % 8;
+      const a = [r * 8 + ((p + 1) % 8), r * 8 + ((p + 7) % 8)];
+      if (p % 2 === 1) { if (r > 0) a.push(i - 8); if (r < 2) a.push(i + 8); }
+      ADJ.push(a);
+    }
+    const MILLS = [];
+    for (let r = 0; r < 3; r++) for (const [x, y, z] of [[0, 1, 2], [2, 3, 4], [4, 5, 6], [6, 7, 0]]) MILLS.push([r * 8 + x, r * 8 + y, r * 8 + z]);
+    for (const p of [1, 3, 5, 7]) MILLS.push([p, 8 + p, 16 + p]);
+    const MILLS_AT = Array.from({ length: 24 }, (_, i) => MILLS.filter((m) => m.includes(i)));
+    const other = (c) => (c === 'w' ? 'b' : 'w');
+
+    function init() {
+      const g = { board: new Array(24).fill(''), turn: 'w', hand: { w: 9, b: 9 }, remove: false, quiet: 0, history: [], last: null };
+      g.history.push(key(g));
+      return g;
+    }
+    function key(g) { return g.board.map((x) => x || '.').join('') + g.turn + g.hand.w + g.hand.b + (g.remove ? 'R' : ''); }
+    const count = (g, c) => g.board.filter((x) => x === c).length;
+    const inMill = (board, i) => MILLS_AT[i].some((m) => m.every((s) => board[s] && board[s] === board[i]));
+
+    // Steps: { type: 'place', to } | { type: 'move', from, to } | { type: 'remove', at }
+    function legalMoves(g) {
+      const c = g.turn, out = [];
+      if (g.winner !== undefined) return out;
+      if (g.remove) {
+        const opp = [];
+        g.board.forEach((x, i) => { if (x === other(c)) opp.push(i); });
+        const free = opp.filter((i) => !inMill(g.board, i));
+        for (const at of free.length ? free : opp) out.push({ type: 'remove', at });
+        return out;
+      }
+      if (g.hand[c] > 0) {
+        g.board.forEach((x, i) => { if (!x) out.push({ type: 'place', to: i }); });
+        return out;
+      }
+      const fly = count(g, c) === 3;
+      g.board.forEach((x, i) => {
+        if (x !== c) return;
+        const targets = fly ? g.board.map((y, j) => (y ? -1 : j)).filter((j) => j >= 0) : ADJ[i].filter((j) => !g.board[j]);
+        for (const to of targets) out.push({ type: 'move', from: i, to });
+      });
+      return out;
+    }
+
+    function make(g, m) {
+      const n = { board: g.board.slice(), turn: g.turn, hand: { ...g.hand }, remove: false, quiet: g.quiet + 1, history: g.history, last: m };
+      const c = g.turn;
+      if (m.type === 'remove') {
+        n.board[m.at] = '';
+        n.quiet = 0;
+        n.turn = other(c);
+        return n;
+      }
+      let to;
+      if (m.type === 'place') { n.board[m.to] = c; n.hand[c] -= 1; to = m.to; }
+      else { n.board[m.from] = ''; n.board[m.to] = c; to = m.to; }
+      if (inMill(n.board, to)) n.remove = true; // same player removes next
+      else n.turn = other(c);
+      return n;
+    }
+
+    const same = (a, b) => a.type === b.type && a.to === b.to && a.from === b.from && a.at === b.at;
+    function apply(g, move) {
+      if (!move || typeof move !== 'object') return null;
+      const m = legalMoves(g).find((x) => same(x, move));
+      if (!m) return null;
+      const n = make(g, m);
+      n.history = g.history.concat([key(n)]);
+      const st = status(n);
+      if (st) n.winner = st.winner;
+      return n;
+    }
+
+    function status(g) {
+      if (g.remove) return null;
+      const c = g.turn;
+      for (const x of ['w', 'b']) if (g.hand[x] === 0 && count(g, x) < 3) return { winner: x === 'w' ? 1 : 0, reason: 'fewPieces' };
+      if (!legalMoves(Object.assign({}, g, { winner: undefined })).length) return { winner: c === 'w' ? 1 : 0, reason: 'blocked' };
+      if (g.quiet >= 100) return { winner: null, reason: 'noCapture' };
+      const k = g.history[g.history.length - 1];
+      if (g.hand.w + g.hand.b === 0 && g.history.filter((x) => x === k).length >= 3) return { winner: null, reason: 'repetition' };
+      return null;
+    }
+
+    // ---------- Bot: alpha-beta over full turns (a step plus its removal) ----------
+    function turns(g) {
+      const out = [];
+      for (const m of legalMoves(g)) {
+        const n = make(g, m);
+        if (n.remove) for (const r of legalMoves(n)) out.push({ steps: [m, r], end: make(n, r) });
+        else out.push({ steps: [m], end: n });
+      }
+      return out;
+    }
+    function evaluate(g, c) {
+      const o = other(c);
+      let v = (count(g, c) + g.hand[c] - count(g, o) - g.hand[o]) * 100;
+      for (const m of MILLS) {
+        const mine = m.filter((s) => g.board[s] === c).length, theirs = m.filter((s) => g.board[s] === o).length;
+        if (mine === 2 && !theirs) v += 14;
+        if (theirs === 2 && !mine) v -= 16;
+        if (mine === 3) v += 6;
+      }
+      if (!g.hand[c] && !g.hand[o]) {
+        v += 2 * (legalMoves(Object.assign({}, g, { turn: c, winner: undefined })).length - legalMoves(Object.assign({}, g, { turn: o, winner: undefined })).length);
+      }
+      return v;
+    }
+    function search(g, depth, alpha, beta, budget) {
+      const st = status(g);
+      if (st) return st.winner == null ? 0 : (st.winner === (g.turn === 'w' ? 0 : 1) ? 10000 + depth : -10000 - depth);
+      if (depth === 0 || budget.n-- <= 0) return evaluate(g, g.turn);
+      for (const t of turns(g)) {
+        const v = -search(t.end, depth - 1, -beta, -alpha, budget);
+        if (v >= beta) return beta;
+        if (v > alpha) alpha = v;
+      }
+      return alpha;
+    }
+    function bot(g, rng) {
+      const ms = legalMoves(g);
+      if (!ms.length) return null;
+      if (g.remove) { // removal right after our mill: pick the one that hurts most
+        let best = null;
+        for (const m of ms) { const v = -search(make(g, m), 1, -Infinity, Infinity, { n: 4000 }); if (!best || v > best.v) best = { m, v }; }
+        return best.m;
+      }
+      const budget = { n: 30000 };
+      const scored = turns(g).map((t) => ({ m: t.steps[0], v: -search(t.end, 2, -Infinity, Infinity, budget) }));
+      const top = Math.max(...scored.map((x) => x.v));
+      const pool = scored.filter((x) => x.v >= top - 3);
+      return pool[Math.floor(rng() * pool.length)].m;
+    }
+
+    return { init, legalMoves, apply, status, bot, ADJ, MILLS, inMill };
+  })();
+
+  // =====================================================================================
+  // BATALHA NAVAL. Square board (8..30), fleet scaled to the size, 2-4 players.
+  // Setup is simultaneous and private: each seat builds a layout (ships may not touch, even
+  // diagonally) and marks ready. Battle: one shot per turn at a chosen opponent; a player whose
+  // ships are all sunk is out; last one afloat wins. Shots and sunk ships are public; afloat ships
+  // are known only to their owner.
+  // =====================================================================================
+  const Naval = (function () {
+    const SIZES = [8, 10, 15, 20, 30];
+    const FLEETS = {
+      8: [4, 3, 3, 2], 10: [5, 4, 3, 3, 2], 15: [5, 4, 4, 3, 3, 3, 2, 2],
+      20: [6, 5, 4, 4, 3, 3, 3, 2, 2, 2], 30: [6, 6, 5, 5, 4, 4, 4, 3, 3, 3, 3, 2, 2, 2, 2]
+    };
+    function init(players, size) {
+      const n = SIZES.includes(size) ? size : 10;
+      return {
+        size: n, fleet: FLEETS[n].slice(), players, phase: 'setup', turn: 0,
+        layouts: Array.from({ length: players }, () => FLEETS[n].map(() => null)), // [{cells}] per ship, null = not placed
+        ready: new Array(players).fill(false),
+        shots: Array.from({ length: players }, () => '.'.repeat(n * n)), // shots received: '.', 'o' miss, 'x' hit
+        alive: new Array(players).fill(true), last: null, winner: undefined
+      };
+    }
+    function shipCells(n, cell, len, dir) {
+      const r = Math.floor(cell / n), c = cell % n, out = [];
+      for (let k = 0; k < len; k++) {
+        const rr = dir === 'v' ? r + k : r, cc = dir === 'v' ? c : c + k;
+        if (rr >= n || cc >= n) return null;
+        out.push(rr * n + cc);
+      }
+      return out;
+    }
+    // Is placing `cells` legal next to the other ships (no overlap, no touching)?
+    function fits(n, ships, cells, skip) {
+      const block = new Set();
+      ships.forEach((s, i) => {
+        if (!s || i === skip) return;
+        for (const x of s.cells) {
+          const r = Math.floor(x / n), c = x % n;
+          for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+            const rr = r + dr, cc = c + dc;
+            if (rr >= 0 && rr < n && cc >= 0 && cc < n) block.add(rr * n + cc);
+          }
+        }
+      });
+      return cells.every((x) => !block.has(x));
+    }
+    function randomLayout(n, fleet, rng) {
+      for (let attempt = 0; attempt < 200; attempt++) {
+        const ships = fleet.map(() => null);
+        let ok = true;
+        for (let i = 0; i < fleet.length && ok; i++) {
+          ok = false;
+          for (let t = 0; t < 300; t++) {
+            const dir = rng() < 0.5 ? 'h' : 'v';
+            const cells = shipCells(n, Math.floor(rng() * n * n), fleet[i], dir);
+            if (cells && fits(n, ships, cells, i)) { ships[i] = { cells }; ok = true; break; }
+          }
+        }
+        if (ok) return ships;
+      }
+      return null;
+    }
+
+    // ---------- Setup (seat-scoped, not turn-gated) ----------
+    function setupAction(g, seat, a, rng) {
+      if (g.phase !== 'setup' || seat < 0 || seat >= g.players || g.ready[seat] && a.type !== 'unready') return null;
+      const n = clone(g);
+      const L = n.layouts[seat];
+      switch (a.type) {
+        case 'random': n.layouts[seat] = randomLayout(n.size, n.fleet, rng); if (!n.layouts[seat]) return null; break;
+        case 'clear': n.layouts[seat] = n.fleet.map(() => null); break;
+        case 'place': {
+          if (!Number.isInteger(a.ship) || a.ship < 0 || a.ship >= n.fleet.length) return null;
+          const cells = shipCells(n.size, a.cell, n.fleet[a.ship], a.dir);
+          if (!cells || !fits(n.size, L, cells, a.ship)) return null;
+          L[a.ship] = { cells };
+          break;
+        }
+        case 'ready': if (L.some((s) => !s)) return null; n.ready[seat] = true; break;
+        case 'unready': if (!n.ready[seat]) return null; n.ready[seat] = false; break;
+        default: return null;
+      }
+      if (n.ready.every(Boolean)) n.phase = 'battle';
+      return n;
+    }
+
+    function sunkShips(g, p) {
+      return g.layouts[p].filter((s) => s.cells.every((x) => g.shots[p][x] === 'x'));
+    }
+    function legalMoves(g) {
+      if (g.phase !== 'battle' || g.winner !== undefined) return [];
+      const out = [];
+      for (let p = 0; p < g.players; p++) {
+        if (p === g.turn || !g.alive[p]) continue;
+        for (let x = 0; x < g.size * g.size; x++) if (g.shots[p][x] === '.') out.push({ type: 'shot', target: p, cell: x });
+      }
+      return out;
+    }
+    function apply(g, m) {
+      if (!m || m.type !== 'shot' || g.phase !== 'battle' || g.winner !== undefined) return null;
+      const p = m.target, x = m.cell;
+      if (!Number.isInteger(p) || p === g.turn || p < 0 || p >= g.players || !g.alive[p]) return null;
+      if (!Number.isInteger(x) || x < 0 || x >= g.size * g.size || g.shots[p][x] !== '.') return null;
+      const n = clone(g);
+      const ship = n.layouts[p].find((s) => s.cells.includes(x));
+      n.shots[p] = n.shots[p].slice(0, x) + (ship ? 'x' : 'o') + n.shots[p].slice(x + 1);
+      let result = ship ? 'hit' : 'miss';
+      if (ship && ship.cells.every((c) => n.shots[p][c] === 'x')) result = 'sunk';
+      if (n.layouts[p].every((s) => s.cells.every((c) => n.shots[p][c] === 'x'))) { n.alive[p] = false; result = 'out'; }
+      n.last = { seat: g.turn, target: p, cell: x, result, len: ship ? ship.cells.length : 0 };
+      const left = n.alive.map((a, i) => (a ? i : -1)).filter((i) => i >= 0);
+      if (left.length === 1) { n.winner = left[0]; return n; }
+      do { n.turn = (n.turn + 1) % n.players; } while (!n.alive[n.turn]);
+      return n;
+    }
+    function status(g) { return g.winner !== undefined ? { winner: g.winner, reason: 'fleetSunk' } : null; }
+
+    // Public: shots, sunk ships, ready flags. Never an afloat ship.
+    function publicView(g) {
+      return {
+        size: g.size, fleet: g.fleet, players: g.players, phase: g.phase, turn: g.turn, ready: g.ready, alive: g.alive,
+        shots: g.shots, last: g.last,
+        sunk: g.layouts.map((L, p) => (g.phase === 'battle' ? sunkShips(g, p).map((s) => s.cells) : [])),
+        placed: g.layouts.map((L) => L.filter(Boolean).length)
+      };
+    }
+
+    // Bot: finish wounded ships first (extend a line of hits), else hunt on a parity grid.
+    function bot(g, rng) {
+      const ms = legalMoves(g);
+      if (!ms.length) return null;
+      const n = g.size;
+      const sunkCells = new Set();
+      for (let p = 0; p < g.players; p++) if (g.phase === 'battle') sunkShips(g, p).forEach((s) => s.cells.forEach((c) => sunkCells.add(`${p}:${c}`)));
+      const targets = [];
+      for (let p = 0; p < g.players; p++) {
+        if (p === g.turn || !g.alive[p]) continue;
+        const open = (x) => x >= 0 && x < n * n && g.shots[p][x] === '.';
+        for (let x = 0; x < n * n; x++) {
+          if (g.shots[p][x] !== 'x' || sunkCells.has(`${p}:${x}`)) continue;
+          const r = Math.floor(x / n), c = x % n;
+          const horiz = (c > 0 && g.shots[p][x - 1] === 'x' && !sunkCells.has(`${p}:${x - 1}`)) || (c < n - 1 && g.shots[p][x + 1] === 'x' && !sunkCells.has(`${p}:${x + 1}`));
+          const vert = (r > 0 && g.shots[p][x - n] === 'x' && !sunkCells.has(`${p}:${x - n}`)) || (r < n - 1 && g.shots[p][x + n] === 'x' && !sunkCells.has(`${p}:${x + n}`));
+          const cand = [];
+          if (!vert) { if (c > 0) cand.push(x - 1); if (c < n - 1) cand.push(x + 1); }
+          if (!horiz) { if (r > 0) cand.push(x - n); if (r < n - 1) cand.push(x + n); }
+          for (const y of cand) if (open(y)) targets.push({ type: 'shot', target: p, cell: y, w: horiz || vert ? 3 : 1 });
+        }
+      }
+      if (targets.length) {
+        const top = Math.max(...targets.map((t) => t.w));
+        const pool = targets.filter((t) => t.w === top);
+        const t = pool[Math.floor(rng() * pool.length)];
+        return { type: 'shot', target: t.target, cell: t.cell };
+      }
+      const parity = ms.filter((m) => (Math.floor(m.cell / n) + (m.cell % n)) % 2 === 0);
+      const pool = parity.length ? parity : ms;
+      return pool[Math.floor(rng() * pool.length)];
+    }
+
+    return { init, SIZES, FLEETS, setupAction, randomLayout, legalMoves, apply, status, publicView, bot, shipCells, fits, sunkShips };
+  })();
+
+  // =====================================================================================
+  // CAMPO MINADO (Minesweeper). Mines are placed at deal time; a zero-region is pre-opened so
+  // every player in a race starts from the same safe spot. Cells: mines[] (secret), open[] (0/1),
+  // flag[] (0/1). view(): '#' hidden, 'F' flag, '0'-'8' open, '*' the mine that blew, 'm' mines shown at the end.
+  // =====================================================================================
+  const Minas = (function () {
+    const LEVELS = { easy: [8, 8, 10], medium: [12, 12, 24], hard: [16, 16, 40] };
+    function neighbours(b, i) {
+      const r = Math.floor(i / b.cols), c = i % b.cols, out = [];
+      for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+        if (!dr && !dc) continue;
+        const rr = r + dr, cc = c + dc;
+        if (rr >= 0 && rr < b.rows && cc >= 0 && cc < b.cols) out.push(rr * b.cols + cc);
+      }
+      return out;
+    }
+    function deal(level, rng) {
+      const [rows, cols, mines] = LEVELS[level] || LEVELS.easy;
+      const b = { rows, cols, mines: new Array(rows * cols).fill(0), num: [], open: new Array(rows * cols).fill(0), flag: new Array(rows * cols).fill(0), boom: -1, done: null, count: mines };
+      // Keep a 3x3 around the start free, so it opens a region.
+      const start = Math.floor(rows / 2) * cols + Math.floor(cols / 2) + Math.floor(rng() * 3) - 1;
+      const safe = new Set([start].concat(neighbours(b, start)));
+      let placed = 0;
+      while (placed < mines) { const i = Math.floor(rng() * rows * cols); if (!b.mines[i] && !safe.has(i)) { b.mines[i] = 1; placed++; } }
+      b.num = b.mines.map((m, i) => neighbours(b, i).filter((j) => b.mines[j]).length);
+      flood(b, start);
+      return b;
+    }
+    function flood(b, i) {
+      const stack = [i];
+      while (stack.length) {
+        const x = stack.pop();
+        if (b.open[x] || b.flag[x]) continue;
+        b.open[x] = 1;
+        if (!b.num[x] && !b.mines[x]) for (const y of neighbours(b, x)) if (!b.open[y]) stack.push(y);
+      }
+    }
+    const cleared = (b) => b.open.every((o, i) => o || b.mines[i]);
+    // a: { type: 'reveal' | 'flag', cell } -> { board, result: 'ok' | 'boom' | 'cleared' } or null
+    function act(b0, a) {
+      if (!a || b0.done || !Number.isInteger(a.cell) || a.cell < 0 || a.cell >= b0.rows * b0.cols) return null;
+      const b = clone(b0), i = a.cell;
+      if (a.type === 'flag') {
+        if (b.open[i]) return null;
+        b.flag[i] = b.flag[i] ? 0 : 1;
+        return { board: b, result: 'ok' };
+      }
+      if (a.type !== 'reveal' || b.flag[i]) return null;
+      let targets;
+      if (b.open[i]) { // chord: a number with all its flags placed opens the rest
+        const nb = neighbours(b, i);
+        if (!b.num[i] || nb.filter((j) => b.flag[j]).length !== b.num[i]) return null;
+        targets = nb.filter((j) => !b.open[j] && !b.flag[j]);
+        if (!targets.length) return null;
+      } else targets = [i];
+      for (const t of targets) {
+        if (b.mines[t]) { b.boom = t; b.done = 'boom'; b.open[t] = 1; return { board: b, result: 'boom' }; }
+        flood(b, t);
+      }
+      if (cleared(b)) { b.done = 'cleared'; return { board: b, result: 'cleared' }; }
+      return { board: b, result: 'ok' };
+    }
+    const revealed = (b) => b.open.reduce((s, o, i) => s + (o && !b.mines[i] ? 1 : 0), 0);
+    function view(b, showMines) {
+      let s = '';
+      for (let i = 0; i < b.rows * b.cols; i++) {
+        if (i === b.boom || (b.open[i] && b.mines[i])) s += '*';
+        else if (b.open[i]) s += String(b.num[i]);
+        else if ((showMines || b.done) && b.mines[i]) s += b.flag[i] ? 'F' : 'm';
+        else s += b.flag[i] ? 'F' : '#';
+      }
+      return { rows: b.rows, cols: b.cols, count: b.count, cells: s, done: b.done, revealed: revealed(b), safe: b.rows * b.cols - b.count };
+    }
+    // Bot: certain moves from single-number logic, else the hidden cell with the lowest local risk.
+    function bot(b, rng, noFlags) {
+      const v = view(b).cells, n = b.rows * b.cols;
+      const hidden = (j) => v[j] === '#', flagged = (j) => v[j] === 'F';
+      for (let i = 0; i < n; i++) {
+        if (!/[1-8]/.test(v[i])) continue;
+        const nb = neighbours(b, i), h = nb.filter(hidden), f = nb.filter(flagged), k = Number(v[i]);
+        if (h.length && f.length === k) return { type: 'reveal', cell: h[0] };
+        if (h.length && h.length + f.length === k && !noFlags) return { type: 'flag', cell: h[0] };
+      }
+      let best = null;
+      for (let i = 0; i < n; i++) {
+        if (!hidden(i)) continue;
+        let risk = 0.2 + rng() * 0.05;
+        for (const j of neighbours(b, i)) if (/[1-8]/.test(v[j])) {
+          const nb = neighbours(b, j);
+          risk = Math.max(risk, (Number(v[j]) - nb.filter(flagged).length) / Math.max(1, nb.filter(hidden).length));
+        }
+        if (!best || risk < best.risk) best = { i, risk };
+      }
+      return best ? { type: 'reveal', cell: best.i } : null;
+    }
+    return { LEVELS, deal, act, view, bot, revealed, neighbours };
+  })();
+
+  // =====================================================================================
+  // RESTA 1 (peg solitaire, English cross). 7x7 grid, 33 holes, centre empty at the start.
+  // A peg jumps an orthogonal neighbour into an empty hole two away; the jumped peg is removed.
+  // Solved with one peg left (a perfect finish leaves it in the centre).
+  // =====================================================================================
+  const Resta1 = (function () {
+    const ON = (i) => { const r = Math.floor(i / 7), c = i % 7; return (r >= 2 && r <= 4) || (c >= 2 && c <= 4); };
+    function deal() { return { pegs: Array.from({ length: 49 }, (_, i) => (ON(i) && i !== 24 ? 1 : 0)), last: null, done: null }; }
+    function moves(b) {
+      const out = [];
+      for (let i = 0; i < 49; i++) {
+        if (!b.pegs[i]) continue;
+        const r = Math.floor(i / 7), c = i % 7;
+        for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const r2 = r + 2 * dr, c2 = c + 2 * dc;
+          if (r2 < 0 || r2 > 6 || c2 < 0 || c2 > 6) continue;
+          const over = (r + dr) * 7 + c + dc, to = r2 * 7 + c2;
+          if (ON(to) && b.pegs[over] && !b.pegs[to]) out.push({ from: i, over, to });
+        }
+      }
+      return out;
+    }
+    const left = (b) => b.pegs.reduce((s, p) => s + p, 0);
+    function act(b0, a) {
+      if (!a || b0.done) return null;
+      const m = moves(b0).find((x) => x.from === a.from && x.to === a.to);
+      if (!m) return null;
+      const b = clone(b0);
+      b.pegs[m.from] = 0; b.pegs[m.over] = 0; b.pegs[m.to] = 1;
+      b.last = m;
+      let result = 'ok';
+      if (!moves(b).length) { b.done = left(b) === 1 ? 'solved' : 'stuck'; result = b.done; }
+      return { board: b, result };
+    }
+    function view(b) { return { pegs: b.pegs, last: b.last, done: b.done, left: left(b), canMove: moves(b).length > 0 }; }
+    // Bot: prefer moves that keep the most follow-ups and pull pegs toward the centre.
+    function bot(b, rng) {
+      const ms = moves(b);
+      if (!ms.length) return null;
+      let best = null;
+      for (const m of ms) {
+        const n = act(b, m).board;
+        const r = Math.floor(m.to / 7), c = m.to % 7;
+        const v = moves(n).length * 2 - (Math.abs(r - 3) + Math.abs(c - 3)) + rng();
+        if (!best || v > best.v) best = { m, v };
+      }
+      return { from: best.m.from, to: best.m.to };
+    }
+    return { ON, deal, moves, act, view, bot, left };
+  })();
+
+  // =====================================================================================
   // GameEngine: lobby, seats, turn gating, bots, phone payloads.
   // =====================================================================================
-  const GAMES = ['chess', 'checkers', 'dominoes', 'backgammon'];
-  const SEATS = { chess: [2, 2], checkers: [2, 2], dominoes: [2, 4], backgammon: [2, 2] };
+  const GAMES = ['chess', 'checkers', 'trilha', 'dominoes', 'backgammon', 'naval', 'minas', 'resta1'];
+  const PUZZLES = { minas: Minas, resta1: Resta1 };
+  const MODES = ['coop', 'race', 'turns'];
+  // Seeded RNG so every board in a race is identical.
+  const seeded = (seed) => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const SEATS = { chess: [2, 2], checkers: [2, 2], trilha: [2, 2], dominoes: [2, 4], backgammon: [2, 2], naval: [2, 4], minas: [1, 4], resta1: [1, 4] };
   const MAX_SEATS = 4;
   const NAME_MAX = 18;
   const TARGETS = [50, 100, 150];
-  const MODULES = { chess: Chess, checkers: Checkers, dominoes: Dominoes, backgammon: Backgammon };
+  const MODULES = { chess: Chess, checkers: Checkers, trilha: Trilha, dominoes: Dominoes, backgammon: Backgammon, naval: Naval };
   const isInt = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 
   class GameEngine {
-    constructor({ onChange, random } = {}) {
+    constructor({ onChange, random, now } = {}) {
       this.onChange = onChange || (() => {});
       this.random = random || Math.random;
+      this.now = now || (() => Date.now());
       this.seq = 0;
       this.state = {
         phase: 'lobby', // 'lobby' | 'playing' | 'over'
         seats: [this.makeSeat(1, false), this.makeSeat(2, true)],
-        settings: { lang: 'pt', game: 'chess', target: 100 },
+        settings: { lang: 'pt', game: 'chess', target: 100, navalSize: 10, mode: 'race', level: 'easy' },
         game: null,
         result: null, // { winner: seat index | null, reason, points? }
         drawOffer: null, // seat index that offered a draw (chess, checkers)
@@ -867,8 +1332,10 @@
       const g = this.state.game;
       if (this.state.phase !== 'playing' || !g) return -1;
       switch (this.kind) {
-        case 'chess': case 'checkers': case 'backgammon': return g.turn === 'w' ? 0 : 1;
+        case 'chess': case 'checkers': case 'trilha': case 'backgammon': return g.turn === 'w' ? 0 : 1;
         case 'dominoes': return g.roundResult ? -1 : g.turn;
+        case 'naval': return g.phase === 'battle' && g.winner === undefined ? g.turn : -1;
+        case 'minas': case 'resta1': return g.mode === 'turns' ? g.turn : -1;
         default: return -1;
       }
     }
@@ -946,6 +1413,9 @@
         for (const s of this.state.seats) if (this.isDefaultName(s.name)) s.name = this.defaultName(Number(s.id.slice(1)), s.isBot);
       }
       if (TARGETS.includes(patch.target) && this.state.phase === 'lobby') this.state.settings.target = patch.target;
+      if (Naval.SIZES.includes(patch.navalSize) && this.state.phase === 'lobby') this.state.settings.navalSize = patch.navalSize;
+      if (MODES.includes(patch.mode) && this.state.phase === 'lobby') this.state.settings.mode = patch.mode;
+      if (Minas.LEVELS[patch.level] && this.state.phase === 'lobby') this.state.settings.level = patch.level;
       this.changed();
     }
 
@@ -954,6 +1424,7 @@
       const n = this.state.seats.length;
       const [min, max] = SEATS[this.kind];
       if (this.state.phase !== 'lobby' || n < min || n > max) return false;
+      if (PUZZLES[this.kind] && this.state.settings.mode === 'turns' && n < 2) return false;
       this.state.game = this.newGame();
       this.state.result = null;
       this.state.drawOffer = null;
@@ -967,8 +1438,16 @@
       switch (this.kind) {
         case 'chess': return Chess.init();
         case 'checkers': return Checkers.init();
+        case 'trilha': return Trilha.init();
         case 'dominoes': return Dominoes.init(this.random, this.state.seats.length, this.state.settings.target);
         case 'backgammon': return Backgammon.init(this.random);
+        case 'naval': return Naval.init(this.state.seats.length, this.state.settings.navalSize);
+        case 'minas': case 'resta1': {
+          const n = this.state.seats.length, mode = this.state.settings.mode, seed = Math.floor(this.random() * 2 ** 31);
+          const deal = () => (this.kind === 'minas' ? Minas.deal(this.state.settings.level, seeded(seed)) : Resta1.deal());
+          return { mode, boards: Array.from({ length: mode === 'race' ? n : 1 }, deal), turn: 0, out: new Array(n).fill(false),
+            score: new Array(n).fill(0), times: new Array(n).fill(null), start: this.now(), last: null };
+        }
         default: return null;
       }
     }
@@ -976,13 +1455,67 @@
     // Legal moves for the side to act (dominoes and backgammon: as accepted by act()).
     legalMoves() {
       const g = this.state.game;
-      if (this.activeIndex() < 0) return [];
+      if (this.activeIndex() < 0 || PUZZLES[this.kind]) return [];
       if (this.kind === 'backgammon' && !g.dice.length) return [{ type: 'roll' }];
       return MODULES[this.kind].legalMoves(g);
     }
 
+    // ---------- Puzzles (campo minado, resta 1): co-op, race or turns ----------
+    canActPuzzle(i) {
+      const g = this.state.game;
+      if (this.state.phase !== 'playing' || i < 0 || !g || !PUZZLES[this.kind]) return false;
+      if (g.mode === 'turns') return g.turn === i && !g.out[i];
+      if (g.mode === 'race') return !g.boards[i].done;
+      return !g.boards[0].done;
+    }
+    actPuzzle(seatId, move) {
+      const i = this.seatIndex(seatId);
+      if (!this.canActPuzzle(i)) return false;
+      const g = this.state.game, M = PUZZLES[this.kind], bi = g.mode === 'race' ? i : 0;
+      const before = this.kind === 'minas' ? Minas.revealed(g.boards[bi]) : 0;
+      const res = M.act(g.boards[bi], move);
+      if (!res) return false;
+      const b = res.board;
+      g.boards[bi] = b;
+      g.last = { seat: i, move, result: res.result };
+      if (this.kind === 'minas') g.score[i] += Math.max(0, Minas.revealed(b) - before);
+      this.state.moves += 1;
+      if (g.mode === 'race') {
+        if (b.done) g.times[i] = this.now() - g.start;
+        if (g.boards.every((x) => x.done)) this.finishRace();
+      } else if (g.mode === 'coop') {
+        if (b.done) this.finish({ winner: null, reason: b.done, team: true, left: this.kind === 'resta1' ? Resta1.left(b) : undefined, time: this.now() - g.start });
+      } else if (this.kind === 'minas') {
+        if (res.result === 'boom') { g.out[i] = true; b.done = null; b.boom = -1; }
+        const alive = g.out.map((o, k) => (o ? -1 : k)).filter((k) => k >= 0);
+        if (b.done === 'cleared') {
+          const best = Math.max(...alive.map((k) => g.score[k]));
+          const top = alive.filter((k) => g.score[k] === best);
+          this.finish({ winner: top.length === 1 ? top[0] : null, reason: 'mostCells' });
+        } else if (alive.length <= 1 && g.out.length > 1) {
+          this.finish({ winner: alive.length ? alive[0] : null, reason: 'lastStanding' });
+        } else if (move.type === 'reveal') {
+          do { g.turn = (g.turn + 1) % g.out.length; } while (g.out[g.turn]);
+        }
+      } else { // resta 1 by turns: whoever makes the last possible jump wins
+        if (b.done) this.finish({ winner: i, reason: 'lastJump', left: Resta1.left(b) });
+        else g.turn = (g.turn + 1) % g.out.length;
+      }
+      this.changed();
+      return true;
+    }
+    finishRace() {
+      const g = this.state.game;
+      const rows = g.boards.map((b, k) => ({ seat: k, done: b.done, time: g.times[k],
+        score: this.kind === 'minas' ? Minas.revealed(b) : Resta1.left(b) }));
+      const good = (r) => (r.done === 'cleared' || r.done === 'solved' ? 0 : 1);
+      rows.sort((a, b) => good(a) - good(b) || (this.kind === 'minas' ? (good(a) ? b.score - a.score : a.time - b.time) : a.score - b.score || a.time - b.time));
+      this.finish({ winner: rows[0].seat, reason: 'race', ranking: rows });
+    }
+
     // The single entry point for a move, from a phone or from the shared main screen.
     act(seatId, move) {
+      if (PUZZLES[this.kind]) return this.actPuzzle(seatId, move);
       if (!this.isActorsTurn(seatId)) return false;
       const M = MODULES[this.kind];
       const next = M.apply(this.state.game, move, this.random);
@@ -1016,7 +1549,26 @@
       return true;
     }
 
-    twoPlayer() { return this.kind !== 'dominoes'; }
+    twoPlayer() { return ['chess', 'checkers', 'trilha', 'backgammon'].includes(this.kind); }
+
+    // Batalha naval setup: private, simultaneous, per seat (not turn-gated).
+    fleet(seatId, a) {
+      if (this.kind !== 'naval' || this.state.phase !== 'playing' || !a || typeof a !== 'object') return false;
+      const i = this.seatIndex(seatId);
+      const op = { random: 'random', clear: 'clear', ready: 'ready', unready: 'unready', place: 'place' }[a.op];
+      if (i < 0 || !op) return false;
+      const act = { type: op };
+      if (op === 'place') {
+        const n = this.state.game.size;
+        if (!isInt(a.ship, 0, 20) || !isInt(a.cell, 0, n * n - 1) || (a.dir !== 'h' && a.dir !== 'v')) return false;
+        Object.assign(act, { ship: a.ship, cell: a.cell, dir: a.dir });
+      }
+      const next = Naval.setupAction(this.state.game, i, act, this.random);
+      if (!next) return false;
+      this.state.game = next;
+      this.changed();
+      return true;
+    }
 
     resign(seatId) {
       const i = this.seatIndex(seatId);
@@ -1029,7 +1581,7 @@
 
     offerDraw(seatId) {
       const i = this.seatIndex(seatId);
-      if (i < 0 || i > 1 || !['chess', 'checkers'].includes(this.kind) || this.state.phase !== 'playing') return false;
+      if (i < 0 || i > 1 || !['chess', 'checkers', 'trilha'].includes(this.kind) || this.state.phase !== 'playing') return false;
       if (this.state.drawOffer != null) return false;
       this.state.drawOffer = i;
       this.changed();
@@ -1064,6 +1616,22 @@
     // Bots: called by the main screen on a timer, one move (or one backgammon step) per call.
     stepBot() {
       if (this.state.phase !== 'playing') return false;
+      if (PUZZLES[this.kind]) {
+        const g = this.state.game, M = PUZZLES[this.kind];
+        let moved = false;
+        this.state.seats.forEach((s, i) => {
+          if (!s.isBot || !this.canActPuzzle(i) || (g.mode === 'coop' && moved)) return;
+          const b = g.boards[g.mode === 'race' ? i : 0];
+          const m = M.bot(b, this.random, g.mode !== 'race');
+          if (m && this.actPuzzle(s.id, m)) moved = true;
+        });
+        return moved;
+      }
+      if (this.kind === 'naval' && this.state.game.phase === 'setup') {
+        const s = this.state.seats.find((x, i) => x.isBot && !this.state.game.ready[i]);
+        if (s) { this.fleet(s.id, { op: 'random' }); return this.fleet(s.id, { op: 'ready' }); }
+        return false;
+      }
       const off = this.state.drawOffer;
       if (off != null && this.state.seats[1 - off] && this.state.seats[1 - off].isBot) {
         return this.answerDraw(this.state.seats[1 - off].id, false);
@@ -1087,9 +1655,23 @@
           if (!Array.isArray(raw.path) || raw.path.length < 2 || raw.path.length > 13) return null;
           if (!raw.path.every((s) => isInt(s, 0, 63))) return null;
           return { path: raw.path.slice() };
+        case 'trilha':
+          if (raw.type === 'place' && isInt(raw.to, 0, 23)) return { type: 'place', to: raw.to };
+          if (raw.type === 'move' && isInt(raw.from, 0, 23) && isInt(raw.to, 0, 23)) return { type: 'move', from: raw.from, to: raw.to };
+          if (raw.type === 'remove' && isInt(raw.at, 0, 23)) return { type: 'remove', at: raw.at };
+          return null;
         case 'dominoes':
           if (typeof raw.tile !== 'string' || !/^[0-6]-[0-6]$/.test(raw.tile) || (raw.side !== 'L' && raw.side !== 'R')) return null;
           return { type: 'play', tile: raw.tile, side: raw.side };
+        case 'minas':
+          if ((raw.type !== 'reveal' && raw.type !== 'flag') || !isInt(raw.cell, 0, 255)) return null;
+          return { type: raw.type, cell: raw.cell };
+        case 'resta1':
+          if (!isInt(raw.from, 0, 48) || !isInt(raw.to, 0, 48)) return null;
+          return { from: raw.from, to: raw.to };
+        case 'naval':
+          if (!isInt(raw.target, 0, 3) || !isInt(raw.cell, 0, 899)) return null;
+          return { type: 'shot', target: raw.target, cell: raw.cell };
         case 'backgammon':
           if (!(raw.from === 'bar' || isInt(raw.from, 0, 23)) || !isInt(raw.die, 1, 6)) return null;
           return { type: 'move', from: raw.from, die: raw.die };
@@ -1120,6 +1702,8 @@
           return playing && this.kind === 'dominoes' ? this.act(seatId, { type: 'draw' }) : false;
         case 'PASS':
           return playing && this.kind === 'dominoes' ? this.act(seatId, { type: 'pass' }) : false;
+        case 'FLEET':
+          return this.fleet(seatId, msg);
         case 'NEXT_ROUND':
           return this.nextRound();
         case 'RESIGN':
@@ -1140,7 +1724,14 @@
       switch (this.kind) {
         case 'chess': return { board: g.board, turn: g.turn, last: g.last, captured: g.captured, check: Chess.inCheck(g) };
         case 'checkers': return { board: g.board, turn: g.turn, last: g.last };
+        case 'trilha': return { board: g.board, turn: g.turn, last: g.last, hand: g.hand, remove: g.remove };
         case 'dominoes': return Dominoes.publicView(g);
+        case 'naval': return Naval.publicView(g);
+        case 'minas': case 'resta1': {
+          const over = this.state.phase === 'over';
+          return { mode: g.mode, turn: g.turn, out: g.out, score: g.score, times: g.times, start: g.start, last: g.last,
+            boards: g.boards.map((b) => (this.kind === 'minas' ? Minas.view(b, over) : Resta1.view(b))) };
+        }
         case 'backgammon': {
           const v = clone(g);
           v.pip = { w: Backgammon.pip(g, 'w'), b: Backgammon.pip(g, 'b') };
@@ -1164,12 +1755,13 @@
         kind: this.kind,
         me: seat ? { id: seat.id, name: seat.name } : null,
         mySide: idx,
-        isMyTurn: mine,
+        isMyTurn: PUZZLES[this.kind] ? this.canActPuzzle(idx) : mine,
         activeName: active ? active.name : '',
         players: this.state.seats.map((s) => ({ id: s.id, name: s.name, isBot: s.isBot, connected: s.connected })),
         view: this.state.phase === 'lobby' ? null : this.publicView(),
         hand: this.kind === 'dominoes' && g && idx >= 0 ? clone(g.hands[idx]) : null, // ONLY this seat's hand
-        moves: mine ? this.legalMoves() : [],
+        moves: mine && this.kind !== 'naval' && !PUZZLES[this.kind] ? this.legalMoves() : [], // naval: the phone derives open cells from the public grid
+        fleet: this.kind === 'naval' && g && idx >= 0 ? clone(g.layouts[idx]) : null, // ONLY this seat's ships
         result: this.state.result,
         drawOffer: this.state.drawOffer
       };
@@ -1177,6 +1769,6 @@
   }
 
   global.GameEngine = GameEngine;
-  global.ClassicRules = { Chess, Checkers, Dominoes, Backgammon };
-  global.GAME_LIMITS = { MAX_SEATS, NAME_MAX, SEATS, GAMES, TARGETS };
+  global.ClassicRules = { Chess, Checkers, Dominoes, Backgammon, Trilha, Naval, Minas, Resta1 };
+  global.GAME_LIMITS = { MAX_SEATS, NAME_MAX, SEATS, GAMES, TARGETS, MODES, LEVELS: Object.keys(Minas.LEVELS) };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -48,7 +48,7 @@ const base = `http://localhost:${PORT}`;
         if (await tv.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) problems.push(`${theme}: lobby scrolls sideways at ${w}px`);
       }
       await tv.setViewportSize({ width: 1440, height: 900 });
-      for (const game of ['chess', 'checkers', 'dominoes', 'backgammon']) {
+      for (const game of ['chess', 'checkers', 'trilha', 'dominoes', 'backgammon', 'naval', 'minas', 'resta1']) {
         await tv.click(`[data-game="${game}"]`);
         await tv.click('#btn-start');
         await tv.waitForTimeout(1200);
@@ -60,6 +60,28 @@ const base = `http://localhost:${PORT}`;
             const pt = await ph.evaluate(() => { const g = document.querySelector('.bg-board .man.can'); const c = g.querySelector('circle'); const r = c.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
             await ph.mouse.click(pt.x, pt.y);
             await ph.waitForTimeout(300);
+          } else if (game === 'minas') {
+            const c = ph.locator('.mc.hid[data-cell]').first();
+            if (await c.count()) await c.click();
+          } else if (game === 'resta1') {
+            const p = ph.locator('.r1.can').first();
+            if (!(await p.count())) continue;
+            await p.click();
+            await ph.waitForTimeout(200);
+            await ph.screenshot({ path: `${OUT}/phone-${game}-select-${theme}.png`, fullPage: true });
+            const t = ph.locator('.r1.tgt').first();
+            if (await t.count()) await t.click();
+          } else if (game === 'naval') {
+            await ph.click('[data-act="frandom"]');
+            await ph.waitForTimeout(500);
+            await ph.screenshot({ path: `${OUT}/phone-${game}-setup-${theme}.png`, fullPage: true });
+            await ph.click('[data-act="fready"]');
+            await ph.waitForTimeout(500);
+          } else if (game === 'trilha') {
+            const hit = await ph.$('.tr-board .hit');
+            if (!hit) continue;
+            await ph.screenshot({ path: `${OUT}/phone-${game}-place-${theme}.png`, fullPage: true });
+            await hit.click();
           } else if (game === 'dominoes') {
             const tile = await ph.$('.tile-btn:not([disabled])');
             if (!tile) continue;

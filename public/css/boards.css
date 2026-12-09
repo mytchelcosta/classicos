@@ -111,3 +111,81 @@ svg.die { width: 54px; height: 54px; }
 :root[data-fx='lite'] .ck-b { background: #3a1d18; box-shadow: 0 3px 0 #120807; }
 :root[data-fx='lite'] .felt { background: #18412f; }
 :root[data-fx='lite'] .sq.last .pc, :root[data-fx='lite'] .sq.last .ck { animation: none; }
+
+/* ---------- Trilha ---------- */
+.tr-board { width: 100%; height: auto; display: block; }
+.tr-board .frame { fill: #3b2414; }
+.tr-board .wood { fill: #d9b98a; }
+.tr-board .lines { fill: none; stroke: #4a2e1b; stroke-width: 6; stroke-linecap: round; }
+.tr-board .tp { fill: #4a2e1b; }
+.tr-board .tman circle { stroke-width: 3; }
+.tr-board .man-w circle { fill: #f4ead3; stroke: #9c8a64; }
+.tr-board .man-b circle { fill: #2a1d17; stroke: #0b0705; }
+.tr-board .tman circle.ring { fill: none; stroke-width: 2; opacity: .4; }
+.tr-board .man-b circle.ring { stroke: #cdb88d; }
+.tr-board .tman.last circle:first-child { stroke: #c9a15a; stroke-width: 6; }
+.tr-board .tman.can circle:first-child { stroke: #e3b54f; stroke-width: 6; }
+.tr-board .tman.sel circle:first-child { stroke: #ffd36b; stroke-width: 9; }
+.tr-board .tman.rm circle:first-child { stroke: #c2463c; stroke-width: 8; }
+.tr-board .tgone { fill: none; stroke: #c2463c; stroke-width: 3; stroke-dasharray: 6 5; }
+.tr-board .land { fill: rgba(255, 211, 107, .25); stroke: #b07a1c; stroke-width: 4; stroke-dasharray: 8 6; }
+.tr-board .hit { fill: transparent; cursor: pointer; }
+:root:not([data-fx='lite']) .tr-board .wood { fill: url(#g-maple); }
+
+/* ---------- Batalha naval ---------- */
+.sea { display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 1px; padding: 6px; border-radius: 12px; aspect-ratio: 1 / 1; width: 100%;
+  background: linear-gradient(160deg, #1c3d52, #0f2433); box-shadow: inset 0 0 0 2px rgba(180, 220, 255, .12); }
+.nc { position: relative; border: 0; padding: 0; min-width: 0; min-height: 0; aspect-ratio: 1 / 1; border-radius: 2px;
+  background: radial-gradient(circle at 30% 30%, rgba(160, 210, 240, .16), rgba(0,0,0,0) 70%), #1b4560; }
+button.nc { cursor: crosshair; }
+.sea.live .nc.open:hover { background: #2d6b8f; }
+.nc.ship { background: linear-gradient(180deg, #9aa3a8, #6c757b); border-radius: 3px; }
+.nc.miss::after { content: ''; position: absolute; inset: 36%; border-radius: 50%; background: rgba(230, 240, 250, .7); }
+.nc.hit { background: #8f2f26; }
+.nc.hit::after { content: ''; position: absolute; inset: 22%; border-radius: 50%; background: radial-gradient(circle, #ffd36b, #e0562f 60%, rgba(0,0,0,0) 72%); }
+.nc.sunk { background: #3a1410; }
+.nc.sunk::after { background: radial-gradient(circle, #e0562f, #7a1d14 70%); }
+.nc.last { box-shadow: inset 0 0 0 2px #ffd36b; }
+.nc.pv { background: #c9a15a; }
+.nc.pv.bad { background: #c2463c; }
+:root[data-fx='lite'] .sea { background: #13303f; }
+:root[data-fx='lite'] .nc { background: #1b4560; }
+:root[data-fx='lite'] .nc.ship { background: #808a90; }
+:root[data-fx='lite'] .nc.hit { background: #8f2f26; }
+:root[data-fx='lite'] .nc.sunk { background: #3a1410; }
+:root[data-fx='lite'] .nc.pv { background: #c9a15a; }
+:root[data-fx='lite'] .nc.pv.bad { background: #c2463c; }
+
+/* ---------- Campo minado ---------- */
+.mfield { display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 2px; padding: 8px; border-radius: 12px; width: 100%;
+  background: linear-gradient(160deg, #4b5a3f, #2f3a28); box-shadow: inset 0 0 0 2px rgba(255,255,255,.08); }
+.mc { aspect-ratio: 1 / 1; border: 0; padding: 0; min-width: 0; display: flex; align-items: center; justify-content: center; border-radius: 3px;
+  font: 800 clamp(10px, 2.2vmin, 22px) var(--font-body); color: #222; position: relative; }
+.mc.hid { background: linear-gradient(160deg, #8fa070, #6e7f53); box-shadow: inset 0 2px 0 rgba(255,255,255,.25), inset 0 -2px 0 rgba(0,0,0,.25); }
+button.mc { cursor: pointer; }
+.mfield.live .mc.hid:hover { background: #a3b583; }
+.mc.opn { background: #e6dcc4; }
+.mc.flg::after { content: ''; position: absolute; left: 34%; top: 22%; width: 34%; height: 30%; background: #c2463c; clip-path: polygon(0 0, 100% 50%, 0 100%); box-shadow: none; }
+.mc.flg::before { content: ''; position: absolute; left: 32%; top: 20%; width: 6%; height: 60%; background: #2a1f14; }
+.mc.mine::after, .mc.blown::after { content: ''; position: absolute; inset: 26%; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #666, #111 70%); }
+.mc.blown { background: #c2463c; }
+.mc.last { box-shadow: inset 0 0 0 2px #c9a15a; }
+.mc.n1 { color: #2456a6; } .mc.n2 { color: #2f7d3a; } .mc.n3 { color: #b8322a; } .mc.n4 { color: #3b2a8a; }
+.mc.n5 { color: #7d2a1b; } .mc.n6 { color: #1d7a78; } .mc.n7 { color: #222; } .mc.n8 { color: #666; }
+:root[data-fx='lite'] .mfield { background: #36432e; }
+:root[data-fx='lite'] .mc.hid { background: #7f9061; box-shadow: none; }
+
+/* ---------- Resta 1 ---------- */
+.r1-board { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4%; padding: 7%; aspect-ratio: 1 / 1; width: 100%; border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #a5763f, #6b4423 70%, #4a2e1b); box-shadow: 0 18px 40px rgba(0,0,0,.35), inset 0 0 0 6px rgba(0,0,0,.2); }
+.r1, .r1-void { aspect-ratio: 1 / 1; border: 0; padding: 0; min-width: 0; border-radius: 50%; position: relative; }
+.r1 { background: radial-gradient(circle at 50% 60%, #2b1a0e, #4a2e1b 70%); box-shadow: inset 0 3px 4px rgba(0,0,0,.5); }
+button.r1 { cursor: pointer; }
+.r1.peg::after { content: ''; position: absolute; inset: 6%; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff8e6, #d9c39a 45%, #8a6d40 100%); box-shadow: 0 3px 4px rgba(0,0,0,.45); }
+.r1.can::after { box-shadow: 0 0 0 3px #e3b54f, 0 3px 4px rgba(0,0,0,.45); }
+.r1.sel::after { box-shadow: 0 0 0 5px #ffd36b, 0 3px 4px rgba(0,0,0,.45); }
+.r1.tgt { box-shadow: inset 0 0 0 3px #ffd36b; }
+.r1.last::after { box-shadow: 0 0 0 3px #c9a15a, 0 3px 4px rgba(0,0,0,.45); }
+.r1.gone { box-shadow: inset 0 0 0 2px rgba(194, 70, 60, .7); }
+:root[data-fx='lite'] .r1-board { background: #6b4423; box-shadow: none; }
+:root[data-fx='lite'] .r1.peg::after { background: #d9c39a; }

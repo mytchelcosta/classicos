@@ -7,8 +7,9 @@ const vm = require('vm');
 const sb = { Math, JSON, Date, Object, Array, String, Number, Boolean, Set, Map };
 sb.window = sb;
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'game-engine.js'), 'utf8'), sb);
-const { Chess, Checkers, Dominoes, Backgammon } = sb.ClassicRules;
+const { Chess, Checkers, Trilha, Dominoes, Backgammon, Naval, Minas, Resta1 } = sb.ClassicRules;
 const same = (a, b, msg) => assert.deepStrictEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)), msg);
+const clone2 = (o) => JSON.parse(JSON.stringify(o));
 const sq = (n) => (Number(n[1]) - 1) * 8 + (n.charCodeAt(0) - 97);
 const seq = (vals) => { let i = 0; return () => vals[i++ % vals.length]; };
 const die = (d) => (d - 1) / 6 + 0.01; // rng value that rolls d
@@ -103,6 +104,124 @@ const paths = (g) => Checkers.legalMoves(g).map((m) => m.path.map((s) => String.
   assert(!Checkers.apply(Checkers.init(), { path: [sq('c3'), sq('c4')] }), 'illegal path refused');
 }
 console.log('✔ checkers: backwards capture, max capture, flying king, no mid-capture promotion, promotion, loss/draw');
+
+// ---------------- Trilha ----------------
+{
+  const tr = (board, o) => Object.assign({ board: board.split('').map((x) => (x === '.' ? '' : x)), turn: 'w', hand: { w: 0, b: 0 }, remove: false, quiet: 0, history: [], last: null }, o);
+  const g0 = Trilha.init();
+  assert.strictEqual(Trilha.legalMoves(g0).length, 24, 'place anywhere');
+  assert.strictEqual(Trilha.MILLS.length, 16);
+  assert(Trilha.ADJ.every((a, i) => a.every((j) => Trilha.ADJ[j].includes(i))), 'adjacency is symmetric');
+  // A mill makes the same player remove a piece; pieces in a mill are protected.
+  const m = tr('ww......bbb.....b.......', { hand: { w: 3, b: 2 } });
+  const g1 = Trilha.apply(m, { type: 'place', to: 2 });
+  assert(g1.remove && g1.turn === 'w', 'mill -> remove');
+  same(Trilha.legalMoves(g1).map((x) => x.at).sort((a, b) => a - b), [16], 'only the piece outside the mill');
+  const g2 = Trilha.apply(g1, { type: 'remove', at: 16 });
+  assert(!g2.remove && g2.turn === 'b');
+  // When every rival piece is in a mill, any can go.
+  const all = Trilha.apply(tr('ww......bbb.............', { hand: { w: 1, b: 0 } }), { type: 'place', to: 2 });
+  assert.strictEqual(Trilha.legalMoves(all).length, 3);
+  // Moving phase: adjacent only; flying at 3 pieces.
+  const fly = tr('w.......w.......w.....bb', { turn: 'w' });
+  // white has exactly 3 pieces: it flies to every empty point
+  assert.strictEqual(Trilha.legalMoves(fly).length, 3 * 19);
+  const walk = tr('w.......w.......w...w.bb', { turn: 'w' });
+  assert(Trilha.legalMoves(walk).every((x) => Trilha.ADJ[x.from].includes(x.to)), 'adjacent moves with 4 pieces');
+  // Fewer than 3 pieces after placing loses; no legal move loses.
+  same(Trilha.status(tr('ww......bbb.............', { turn: 'b' })), { winner: 1, reason: 'fewPieces' });
+  // Black on the outer corners, White on the outer midpoints: Black can't move and loses.
+  same(Trilha.status(tr('bwbwbwbw................', { turn: 'b' })), { winner: 0, reason: 'blocked' });
+  assert(!Trilha.apply(g0, { type: 'move', from: 0, to: 1 }), 'no moving while placing');
+  // Bot plays legal moves to a result.
+  let g = Trilha.init(), n = 0;
+  while (g.winner === undefined && n++ < 300) { const x = Trilha.apply(g, Trilha.bot(g, Math.random)); assert(x, 'bot move legal'); g = x; }
+}
+console.log('✔ trilha: placing, mills and protected pieces, removal, adjacent moves, flying, losses, bot');
+
+// ---------------- Batalha naval ----------------
+{
+  for (const n of Naval.SIZES) {
+    const L = Naval.randomLayout(n, Naval.FLEETS[n], Math.random);
+    assert(L && L.every((s, i) => s.cells.length === Naval.FLEETS[n][i] && Naval.fits(n, L, s.cells, i)), `random fleet fits ${n}`);
+  }
+  let g = Naval.init(3, 8);
+  assert(!Naval.setupAction(g, 0, { type: 'ready' }), 'ready needs a full fleet');
+  g = Naval.setupAction(g, 0, { type: 'place', ship: 0, cell: 0, dir: 'h' });       // cells 0-3
+  assert(!Naval.setupAction(g, 0, { type: 'place', ship: 1, cell: 9, dir: 'h' }), 'ships may not touch diagonally');
+  assert(!Naval.setupAction(g, 0, { type: 'place', ship: 1, cell: 6, dir: 'h' }), 'ships must stay on the board');
+  assert(Naval.setupAction(g, 0, { type: 'place', ship: 1, cell: 16, dir: 'v' }), 'a clear spot is fine');
+  for (let p = 0; p < 3; p++) { g = Naval.setupAction(g, p, { type: 'random' }, Math.random); g = Naval.setupAction(g, p, { type: 'ready' }); }
+  assert.strictEqual(g.phase, 'battle');
+  // Shoot seat 1's ship cell by cell.
+  const ship = g.layouts[1][g.fleet.length - 1].cells; // the 2-ship
+  assert(!Naval.apply(g, { type: 'shot', target: 0, cell: 0 }), 'no shooting yourself');
+  let h = Naval.apply(g, { type: 'shot', target: 1, cell: ship[0] });
+  assert.strictEqual(h.last.result, 'hit'); assert.strictEqual(h.turn, 1);
+  assert(!Naval.apply(Object.assign({}, h, { turn: 0 }), { type: 'shot', target: 1, cell: ship[0] }), 'no shooting a cell twice');
+  h = Object.assign(h, { turn: 0 });
+  h = Naval.apply(h, { type: 'shot', target: 1, cell: ship[1] });
+  assert.strictEqual(h.last.result, 'sunk');
+  same(Naval.publicView(h).sunk[1], [ship], 'sunk ship becomes public');
+  // Sinking everyone else wins; dead seats are skipped.
+  let w = clone2(g);
+  for (const s of w.layouts[2]) for (const c of s.cells) w.shots[2] = w.shots[2].slice(0, c) + 'x' + w.shots[2].slice(c + 1);
+  w.alive[2] = false;
+  w.turn = 1;
+  const last1 = w.layouts[0].flatMap((s) => s.cells);
+  for (const c of last1.slice(1)) w.shots[0] = w.shots[0].slice(0, c) + 'x' + w.shots[0].slice(c + 1);
+  const fin = Naval.apply(w, { type: 'shot', target: 0, cell: last1[0] });
+  same(Naval.status(fin), { winner: 1, reason: 'fleetSunk' });
+  // Bot shots are always legal.
+  let b = g, k = 0;
+  while (b.winner === undefined && k++ < 3000) { const x = Naval.apply(b, Naval.bot(b, Math.random)); assert(x); b = x; }
+  assert(b.winner !== undefined);
+}
+console.log('✔ naval: random fleets fit, placement rules, ready, hits/sinks/outs, no repeats, winner, bot');
+
+// ---------------- Campo minado ----------------
+{
+  for (const lv of Object.keys(Minas.LEVELS)) {
+    const [r, c, m] = Minas.LEVELS[lv];
+    const b = Minas.deal(lv, Math.random);
+    assert.strictEqual(b.mines.reduce((s, x) => s + x, 0), m, 'mine count');
+    assert(Minas.revealed(b) >= 9, 'a safe region is pre-opened');
+    assert(b.open.every((o, i) => !o || !b.mines[i]));
+    assert.strictEqual(b.rows * b.cols, r * c);
+  }
+  // Same seed, same board (race fairness).
+  const seedR = (s) => () => ((s = (s * 1103515245 + 12345) >>> 0) / 4294967296);
+  same(Minas.deal('medium', seedR(7)).mines, Minas.deal('medium', seedR(7)).mines);
+  const b = Minas.deal('easy', seedR(3));
+  const mine = b.mines.indexOf(1), safe = b.mines.findIndex((x, i) => !x && !b.open[i]);
+  assert.strictEqual(Minas.act(b, { type: 'reveal', cell: mine }).result, 'boom');
+  const f = Minas.act(b, { type: 'flag', cell: mine }).board;
+  assert(!Minas.act(f, { type: 'reveal', cell: mine }), 'a flagged cell is not revealed');
+  if (safe >= 0) assert.notStrictEqual(Minas.act(b, { type: 'reveal', cell: safe }).result, 'boom');
+  // Flag every mine and chord/reveal the rest: clears.
+  let c = b;
+  for (let i = 0; i < c.mines.length; i++) if (!c.mines[i] && !c.open[i]) c = Minas.act(c, { type: 'reveal', cell: i }).board;
+  assert.strictEqual(c.done, 'cleared');
+  // The view hides mines while playing.
+  assert(!/[m*]/.test(Minas.view(b).cells));
+}
+console.log('✔ minas: levels, safe start, seeded boards, boom, flags, clearing, hidden mines');
+
+// ---------------- Resta 1 ----------------
+{
+  const b = Resta1.deal();
+  assert.strictEqual(Resta1.left(b), 32); assert.strictEqual(Resta1.moves(b).length, 4, '4 opening jumps');
+  const m = Resta1.moves(b)[0];
+  const n = Resta1.act(b, m).board;
+  assert.strictEqual(Resta1.left(n), 31); assert.strictEqual(n.pegs[m.over], 0); assert.strictEqual(n.pegs[24], 1);
+  assert(!Resta1.act(b, { from: 0, to: 2 }), 'off-board holes refused');
+  // One peg left = solved.
+  const end = { pegs: new Array(49).fill(0), last: null, done: null };
+  end.pegs[22] = 1; end.pegs[23] = 1;
+  const fin = Resta1.act(end, { from: 22, to: 24 });
+  assert.strictEqual(fin.result, 'solved');
+}
+console.log('✔ resta1: 32 pegs, 4 openings, jumps remove the peg, solved at one');
 
 // ---------------- Dominoes ----------------
 {
