@@ -108,12 +108,13 @@
   window.addEventListener('fx-change', () => render()); // keeps the lobby setting and the toggle in sync
 
   // ---------- Lobby ----------
-  const GAME_KEYS = { chess: 'gChess', checkers: 'gCheckers', dominoes: 'gDominoes', backgammon: 'gBackgammon' };
+  const GAME_KEYS = { chess: 'gChess', checkers: 'gCheckers', trilha: 'gTrilha', dominoes: 'gDominoes', backgammon: 'gBackgammon' };
   const CROWN = '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M8 27l3-13 6 7 3-10 3 10 6-7 3 13z"/></svg>';
   function gameArt(kind) {
     switch (kind) {
       case 'chess': return `<div class="art art-chess">${B.pieceSvg('n')}${B.pieceSvg('K')}</div>`;
       case 'checkers': return `<div class="art art-checkers"><span class="ck ck-b"></span><span class="ck ck-w ck-k">${CROWN}</span></div>`;
+      case 'trilha': return `<div class="art art-trilha">${B.trilha({ board: ['w', '', 'b', '', 'w', '', '', 'b', '', 'w', '', '', '', 'b', '', '', 'w', '', '', '', '', '', 'b', ''] })}</div>`;
       case 'dominoes': return `<div class="art art-dominoes">${B.tile(6, 6, { vertical: true })}${B.tile(6, 3, { vertical: true })}</div>`;
       case 'backgammon': return `<div class="art art-backgammon">${B.die(5)}${B.die(3, { cls: 'db' })}</div>`;
       default: return '';
@@ -231,6 +232,7 @@
       if (ms[0] && ms[0].type === 'draw') return `<p class="status">${tr('mustDraw')}</p>`;
       if (ms[0] && ms[0].type === 'pass') return `<p class="status">${tr('mustPass')}</p>`;
     }
+    if (engine.kind === 'trilha' && g.remove && a) return `<p class="status warn">${esc(a.isBot ? tr('removing', { name: a.name }) : tr('removePiece'))}</p>`;
     if (a && a.isBot) return `<p class="status muted">${esc(tr('thinking', { name: a.name }))}</p>`;
     if (a && engine.kind === 'checkers' && ui.path.length > 1) return `<p class="status">${tr('continueCapture')}</p>`;
     return a ? `<p class="status muted">${tr('onThisScreen')}</p>` : '';
@@ -252,6 +254,12 @@
         extra = `<p class="meta"><span class="ck-dot ${i === 0 ? 'ck-w' : 'ck-b'}"></span> ${mine.length - kings}${kings ? ` <span class="crown">${CROWN}</span> ${kings}` : ''}</p>`;
         break;
       }
+      case 'trilha': {
+        const c = i === 0 ? 'w' : 'b';
+        chip = `<span class="chip ${i === 0 ? 'chip-w' : 'chip-b'}">${tr(i === 0 ? 'white' : 'black')}</span>`;
+        extra = `<p class="meta">${g.board.filter((x) => x === c).length}${g.hand[c] ? ` · ${tr('toPlace', { n: g.hand[c] })}` : ''}</p>`;
+        break;
+      }
       case 'backgammon': {
         const c = i === 0 ? 'w' : 'b';
         chip = `<span class="chip ${i === 0 ? 'chip-w' : 'chip-b'}">${tr(i === 0 ? 'white' : 'black')}</span>`;
@@ -270,7 +278,7 @@
     if (!s.isBot && st.phase === 'playing' && engine.kind !== 'dominoes') {
       const armed = ui.armed === `resign:${s.id}`;
       actions = `<div class="pc-actions">
-        ${['chess', 'checkers'].includes(engine.kind) && st.drawOffer == null ? `<button type="button" class="btn sm" data-act="offer:${s.id}">${tr('offerDraw')}</button>` : ''}
+        ${['chess', 'checkers', 'trilha'].includes(engine.kind) && st.drawOffer == null ? `<button type="button" class="btn sm" data-act="offer:${s.id}">${tr('offerDraw')}</button>` : ''}
         <button type="button" class="btn sm danger ${armed ? 'armed' : ''}" data-act="resign:${s.id}">${armed ? tr('tapAgain') : tr('resign')}</button>
       </div>`;
     }
@@ -343,6 +351,19 @@
     return `<div class="board-wrap">${B.checkers(v, o)}</div>`;
   }
 
+  function stageTrilha() {
+    const v = engine.publicView();
+    const actor = localActor();
+    const moves = actor ? engine.legalMoves() : [];
+    const o = { interactive: Boolean(actor), sel: ui.sel };
+    if (actor) {
+      o.removable = B.Pick.trRemovable(moves);
+      o.targets = B.Pick.trTargets(moves, ui.sel);
+      if (ui.sel == null) o.sources = B.Pick.trSources(moves);
+    }
+    return `<div class="board-wrap">${B.trilha(v, o)}</div>`;
+  }
+
   function stageBackgammon() {
     const v = engine.publicView();
     const actor = localActor();
@@ -403,7 +424,7 @@
   function renderGame() {
     const st = engine.state;
     const a = engine.activeSeat();
-    const stage = { chess: stageChess, checkers: stageCheckers, backgammon: stageBackgammon, dominoes: stageDominoes }[engine.kind]();
+    const stage = { chess: stageChess, checkers: stageCheckers, trilha: stageTrilha, backgammon: stageBackgammon, dominoes: stageDominoes }[engine.kind]();
     const near = flipped() ? 1 : 0; // the seat at the bottom of the board
     const cards = engine.kind === 'dominoes' ? st.seats.map((s, i) => playerCard(s, i)).join('')
       : [1 - near, near].map((i) => playerCard(st.seats[i], i)).join(''); // far side first, like the board
@@ -443,6 +464,11 @@
     const promoEl = e.target.closest('[data-promo]');
     if (promoEl && ui.promo) {
       engine.act(actor.id, { from: ui.promo.from, to: ui.promo.to, promo: promoEl.dataset.promo });
+    } else if (sqEl && engine.kind === 'trilha') {
+      const r = B.Pick.trTap(moves, ui.sel, Number(sqEl.dataset.sq));
+      if (r.send) { engine.act(actor.id, r.send); return; }
+      ui.sel = r.sel;
+      render();
     } else if (sqEl && engine.kind === 'chess') {
       const s = Number(sqEl.dataset.sq);
       if (ui.sel != null && B.Pick.chessTargets(moves, ui.sel).has(s)) {

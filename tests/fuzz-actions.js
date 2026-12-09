@@ -19,12 +19,13 @@ const TYPES = TURN_GATED.concat(['HELLO', 'SET_NAME', 'NEXT_ROUND', 'RESIGN', 'O
 const JUNK = [null, undefined, 0, -1, 1e9, NaN, '', 'x'.repeat(500), '<script>', {}, [], { length: 3 }, true, '__proto__', 'bar', 'off', 'L', '6-6', [0, 1], 3.5];
 
 function junkMove() {
-  switch (int(0, 6)) {
+  switch (int(0, 7)) {
     case 0: return pick(JUNK);
     case 1: return { from: int(-5, 70), to: int(-5, 70), promo: pick(['q', 'k', 'x', null, undefined, 7]) };
     case 2: return { path: Array.from({ length: int(0, 15) }, () => (rnd() < 0.9 ? int(-2, 66) : pick(JUNK))) };
     case 3: return { tile: pick([`${int(0, 7)}-${int(0, 7)}`, '6-6', '__proto__', 'a-b', JUNK[7]]), side: pick(['L', 'R', 'X', null]) };
     case 4: return { from: pick(['bar', int(-1, 25), 'off', null]), die: pick([int(0, 7), 2.5, '3']) };
+    case 7: return { type: pick(['place', 'move', 'remove', 'x']), from: int(-2, 26), to: int(-2, 26), at: pick([int(-2, 26), '3', null]) };
     case 5: return { __proto__: { polluted: true }, from: 12, to: 28 };
     default: return { constructor: { prototype: { polluted: true } } };
   }
@@ -36,6 +37,7 @@ function legalAsMessage(e) {
   switch (e.kind) {
     case 'chess': return { type: 'MOVE', move: { from: m.from, to: m.to, promo: m.promo } };
     case 'checkers': return { type: 'MOVE', move: { path: m.path } };
+    case 'trilha': return { type: 'MOVE', move: m };
     case 'dominoes': return m.type === 'play' ? { type: 'MOVE', move: { tile: m.tile, side: m.side } } : { type: m.type === 'draw' ? 'DRAW_TILE' : 'PASS' };
     case 'backgammon': return m.type === 'roll' ? { type: 'ROLL' } : { type: 'MOVE', move: { from: m.from, die: m.die } };
     default: return null;
@@ -54,6 +56,10 @@ function valid(e) {
       assert(g.board.filter((p) => p && p.toLowerCase() === 'w').length <= 12 && g.board.filter((p) => p && p.toLowerCase() === 'b').length <= 12);
       g.board.forEach((p, s) => { if (p) assert(sb.ClassicRules.Checkers.dark(s), 'pieces on dark squares'); });
       break;
+    case 'trilha':
+      assert.strictEqual(g.board.length, 24);
+      for (const c of ['w', 'b']) assert(g.board.filter((x) => x === c).length + g.hand[c] <= 9, 'at most 9 pieces');
+      break;
     case 'dominoes': {
       const tiles = g.hands.flat().concat(g.boneyard, g.line).map(([a, b]) => Math.min(a, b) * 10 + Math.max(a, b));
       assert.strictEqual(new Set(tiles).size, 28, '28 distinct tiles');
@@ -71,7 +77,7 @@ function valid(e) {
 
 const PER = Number(process.argv[2] || 30);
 let sent = 0, gated = 0, finished = 0;
-for (const kind of ['chess', 'checkers', 'dominoes', 'backgammon']) {
+for (const kind of sb.GAME_LIMITS.GAMES) {
   for (let n = 0; n < PER; n++) {
     const e = new sb.GameEngine({ random: rnd });
     e.setGame(kind);
@@ -109,4 +115,4 @@ for (const kind of ['chess', 'checkers', 'dominoes', 'backgammon']) {
     }
   }
 }
-console.log(`FUZZ PASSED: ${PER} games x 4 kinds, ${sent} messages (${gated} out-of-turn gated actions ignored, ${finished} games finished).`);
+console.log(`FUZZ PASSED: ${PER} games x ${sb.GAME_LIMITS.GAMES.length} kinds, ${sent} messages (${gated} out-of-turn gated actions ignored, ${finished} games finished).`);

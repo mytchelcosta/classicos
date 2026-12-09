@@ -47,7 +47,7 @@
     }
   });
   const send = (msg) => transport.send(msg);
-  const GAME_KEYS = { chess: 'gChess', checkers: 'gCheckers', dominoes: 'gDominoes', backgammon: 'gBackgammon' };
+  const GAME_KEYS = { chess: 'gChess', checkers: 'gCheckers', trilha: 'gTrilha', dominoes: 'gDominoes', backgammon: 'gBackgammon' };
 
   // ---------- Pieces of the view ----------
   function headCard() {
@@ -67,6 +67,8 @@
       title = s.isMyTurn ? tr('yourTurn') : tr('turnOf', { name: s.activeName });
       if (s.kind === 'chess' && s.view.check) sub = tr('check');
       else if (s.kind === 'checkers' && ui.path.length > 1) sub = tr('continueCapture');
+      else if (s.kind === 'trilha' && s.view.remove) sub = s.isMyTurn ? tr('removePiece') : tr('removing', { name: s.activeName });
+      else if (s.kind === 'trilha' && s.isMyTurn && s.moves[0] && s.moves[0].type === 'place') sub = tr('placePiece');
       else if (s.isMyTurn && s.kind === 'dominoes' && s.moves[0] && s.moves[0].type !== 'play') sub = tr(s.moves[0].type === 'draw' ? 'mustDraw' : 'mustPass');
       else if (s.kind === 'backgammon' && s.view.noMoves && s.view.last) sub = tr('noMoves', { dice: s.view.last.rolled.join('-') });
       else if (s.isMyTurn && s.kind !== 'dominoes' && s.kind !== 'backgammon') sub = tr(ui.sel == null && !ui.path.length ? 'selectPiece' : 'selectTarget');
@@ -82,7 +84,7 @@
 
   function drawOfferCard() {
     const s = state;
-    if (s.drawOffer == null || s.phase !== 'playing' || !['chess', 'checkers'].includes(s.kind)) return '';
+    if (s.drawOffer == null || s.phase !== 'playing' || !['chess', 'checkers', 'trilha'].includes(s.kind)) return '';
     if (s.drawOffer === s.mySide) return `<div class="card"><p class="muted">${tr('drawPending')}</p></div>`;
     return `<div class="card offer"><p>${esc(tr('drawOffered', { name: s.players[s.drawOffer].name }))}</p>
       <div class="row"><button type="button" class="btn" data-act="accept">${tr('accept')}</button><button type="button" class="btn" data-act="decline">${tr('decline')}</button></div></div>`;
@@ -93,7 +95,7 @@
     if (s.phase !== 'playing' || s.kind === 'dominoes' || s.mySide > 1) return '';
     const armed = ui.armed === 'resign';
     return `<div class="row actions">
-      ${['chess', 'checkers'].includes(s.kind) && s.drawOffer == null ? `<button type="button" class="btn" data-act="offer">${tr('offerDraw')}</button>` : ''}
+      ${['chess', 'checkers', 'trilha'].includes(s.kind) && s.drawOffer == null ? `<button type="button" class="btn" data-act="offer">${tr('offerDraw')}</button>` : ''}
       <button type="button" class="btn danger ${armed ? 'armed' : ''}" data-act="resign">${armed ? tr('tapAgain') : tr('resign')}</button></div>`;
   }
 
@@ -127,6 +129,19 @@
       }
     }
     return B.checkers(v, o);
+  }
+
+  function boardTrilha() {
+    const s = state, v = s.view;
+    const o = { interactive: s.isMyTurn, sel: ui.sel };
+    if (s.isMyTurn) {
+      o.removable = B.Pick.trRemovable(s.moves);
+      o.targets = B.Pick.trTargets(s.moves, ui.sel);
+      if (ui.sel == null) o.sources = B.Pick.trSources(s.moves);
+    }
+    const me = s.mySide === 1 ? 'b' : 'w', op = me === 'w' ? 'b' : 'w';
+    const cnt = (c) => v.board.filter((x) => x === c).length;
+    return `${B.trilha(v, o)}<p class="muted small center">${tr('you')}: ${cnt(me)}${v.hand[me] ? ` · ${tr('toPlace', { n: v.hand[me] })}` : ''} — ${esc(s.players[s.mySide === 1 ? 0 : 1].name)}: ${cnt(op)}${v.hand[op] ? ` · ${tr('toPlace', { n: v.hand[op] })}` : ''}</p>`;
   }
 
   function boardBackgammon() {
@@ -191,7 +206,7 @@
       root.innerHTML = `<div class="card center"><h2>${esc(state.me.name)}</h2><p class="muted">${tr('connected')}</p><p class="kicker">${tr(GAME_KEYS[state.kind])}</p></div>`;
       return;
     }
-    const board = { chess: boardChess, checkers: boardCheckers, backgammon: boardBackgammon, dominoes: boardDominoes }[state.kind]();
+    const board = { chess: boardChess, checkers: boardCheckers, trilha: boardTrilha, backgammon: boardBackgammon, dominoes: boardDominoes }[state.kind]();
     root.innerHTML = `${headCard()}${drawOfferCard()}<div class="pboard pboard-${state.kind}">${board}</div>${actionsCard()}`;
   }
 
@@ -211,6 +226,9 @@
     if (promoEl && ui.promo) {
       send({ type: 'MOVE', move: { from: ui.promo.from, to: ui.promo.to, promo: promoEl.dataset.promo } });
       ui.promo = null;
+    } else if (sqEl && s.kind === 'trilha') {
+      const r = B.Pick.trTap(moves, ui.sel, Number(sqEl.dataset.sq));
+      if (r.send) { send({ type: 'MOVE', move: r.send }); ui.sel = null; } else ui.sel = r.sel;
     } else if (sqEl && s.kind === 'chess') {
       const q = Number(sqEl.dataset.sq);
       if (ui.sel != null && B.Pick.chessTargets(moves, ui.sel).has(q)) {

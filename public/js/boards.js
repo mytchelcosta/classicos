@@ -20,6 +20,7 @@
     return `<svg class="sprite" aria-hidden="true" width="0" height="0" style="position:absolute">
       <defs>
         <linearGradient id="g-ivory" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fffaf0"/><stop offset=".55" stop-color="#efe3c8"/><stop offset="1" stop-color="#cdb98f"/></linearGradient>
+        <linearGradient id="g-maple" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e8cc9c"/><stop offset="1" stop-color="#c99f68"/></linearGradient>
         <linearGradient id="g-ebony" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a4038"/><stop offset=".5" stop-color="#241d18"/><stop offset="1" stop-color="#0d0a08"/></linearGradient>
       </defs>${syms}</svg>`;
   }
@@ -211,8 +212,55 @@
       ${tri}${trays}${marks}${men}${dice}${hits}</svg>`;
   }
 
+  // ---------- Trilha (Nine Men's Morris) ----------
+  // Point i = ring*8 + p, p clockwise from top-left. o: { targets: Set, sources: Set, sel, removable: Set, interactive }
+  function trilhaXY(i) {
+    const r = Math.floor(i / 8), p = i % 8, a = 50 + r * 90, b = 550 - r * 90, m = 300;
+    return [[a, a], [m, a], [b, a], [b, m], [b, b], [m, b], [a, b], [a, m]][p];
+  }
+  function trilha(view, o) {
+    o = o || {};
+    let lines = '';
+    for (let r = 0; r < 3; r++) { const a = 50 + r * 90, w = 500 - r * 180; lines += `<rect x="${a}" y="${a}" width="${w}" height="${w}"/>`; }
+    lines += '<path d="M300 50V230M300 370V550M50 300H230M370 300H550"/>';
+    const last = view.last || {};
+    let pts = '';
+    view.board.forEach((x, i) => {
+      const [cx, cy] = trilhaXY(i);
+      const cls = [];
+      if (o.sel === i) cls.push('sel');
+      if (o.sources && o.sources.has(i)) cls.push('can');
+      if (o.removable && o.removable.has(i)) cls.push('rm');
+      if (last.to === i || last.from === i || last.at === i) cls.push('last');
+      pts += `<circle class="tp" cx="${cx}" cy="${cy}" r="9"/>`;
+      if (x) pts += `<g class="tman ${x === 'w' ? 'man-w' : 'man-b'} ${cls.join(' ')}"><circle cx="${cx}" cy="${cy}" r="30"/><circle class="ring" cx="${cx}" cy="${cy}" r="18"/></g>`;
+      else if (last.at === i) pts += `<circle class="tgone" cx="${cx}" cy="${cy}" r="22"/>`;
+      if (o.targets && o.targets.has(i)) pts += `<circle class="land" cx="${cx}" cy="${cy}" r="24"/>`;
+      if (o.interactive) pts += `<circle class="hit" data-sq="${i}" cx="${cx}" cy="${cy}" r="40"/>`;
+    });
+    return `<svg class="tr-board${o.interactive ? ' live' : ''}" viewBox="0 0 600 600" role="img" aria-label="Trilha"><rect class="frame" width="600" height="600" rx="22"/><rect class="wood" x="14" y="14" width="572" height="572" rx="14"/><g class="lines">${lines}</g>${pts}</svg>`;
+  }
+
   // ---------- Move pickers (tap-to-select logic shared by main screen and phones) ----------
   const Pick = {
+    // Trilha steps: place / move / remove.
+    trTargets(moves, sel) {
+      if (!moves.length) return new Set();
+      if (moves[0].type === 'place') return new Set(moves.map((m) => m.to));
+      if (moves[0].type === 'remove') return new Set();
+      return new Set(moves.filter((m) => m.from === sel).map((m) => m.to));
+    },
+    trSources(moves) { return new Set(moves.filter((m) => m.type === 'move').map((m) => m.from)); },
+    trRemovable(moves) { return new Set(moves.filter((m) => m.type === 'remove').map((m) => m.at)); },
+    // Resolve a tap on point i -> { send: move } or { sel: i | null }
+    trTap(moves, sel, i) {
+      const m0 = moves[0];
+      if (!m0) return { sel: null };
+      if (m0.type === 'place') return moves.some((m) => m.to === i) ? { send: { type: 'place', to: i } } : { sel: null };
+      if (m0.type === 'remove') return moves.some((m) => m.at === i) ? { send: { type: 'remove', at: i } } : { sel: null };
+      if (sel != null && moves.some((m) => m.from === sel && m.to === i)) return { send: { type: 'move', from: sel, to: i } };
+      return { sel: moves.some((m) => m.from === i) && sel !== i ? i : null };
+    },
     chessSources(moves) { return new Set(moves.map((m) => m.from)); },
     chessTargets(moves, from) { return new Set(moves.filter((m) => m.from === from).map((m) => m.to)); },
     needsPromo(moves, from, to) { return moves.some((m) => m.from === from && m.to === to && m.promo); },
@@ -230,5 +278,5 @@
     }
   };
 
-  global.Boards = { sprite, pieceSvg, chess, checkers, capturedRow, tile, dominoLine, die, backgammon, Pick, sqName, PIECE_NAMES };
+  global.Boards = { sprite, pieceSvg, chess, checkers, trilha, capturedRow, tile, dominoLine, die, backgammon, Pick, sqName, PIECE_NAMES };
 })(typeof window !== 'undefined' ? window : globalThis);

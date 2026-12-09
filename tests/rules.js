@@ -7,7 +7,7 @@ const vm = require('vm');
 const sb = { Math, JSON, Date, Object, Array, String, Number, Boolean, Set, Map };
 sb.window = sb;
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'game-engine.js'), 'utf8'), sb);
-const { Chess, Checkers, Dominoes, Backgammon } = sb.ClassicRules;
+const { Chess, Checkers, Trilha, Dominoes, Backgammon } = sb.ClassicRules;
 const same = (a, b, msg) => assert.deepStrictEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)), msg);
 const sq = (n) => (Number(n[1]) - 1) * 8 + (n.charCodeAt(0) - 97);
 const seq = (vals) => { let i = 0; return () => vals[i++ % vals.length]; };
@@ -103,6 +103,40 @@ const paths = (g) => Checkers.legalMoves(g).map((m) => m.path.map((s) => String.
   assert(!Checkers.apply(Checkers.init(), { path: [sq('c3'), sq('c4')] }), 'illegal path refused');
 }
 console.log('✔ checkers: backwards capture, max capture, flying king, no mid-capture promotion, promotion, loss/draw');
+
+// ---------------- Trilha ----------------
+{
+  const tr = (board, o) => Object.assign({ board: board.split('').map((x) => (x === '.' ? '' : x)), turn: 'w', hand: { w: 0, b: 0 }, remove: false, quiet: 0, history: [], last: null }, o);
+  const g0 = Trilha.init();
+  assert.strictEqual(Trilha.legalMoves(g0).length, 24, 'place anywhere');
+  assert.strictEqual(Trilha.MILLS.length, 16);
+  assert(Trilha.ADJ.every((a, i) => a.every((j) => Trilha.ADJ[j].includes(i))), 'adjacency is symmetric');
+  // A mill makes the same player remove a piece; pieces in a mill are protected.
+  const m = tr('ww......bbb.....b.......', { hand: { w: 3, b: 2 } });
+  const g1 = Trilha.apply(m, { type: 'place', to: 2 });
+  assert(g1.remove && g1.turn === 'w', 'mill -> remove');
+  same(Trilha.legalMoves(g1).map((x) => x.at).sort((a, b) => a - b), [16], 'only the piece outside the mill');
+  const g2 = Trilha.apply(g1, { type: 'remove', at: 16 });
+  assert(!g2.remove && g2.turn === 'b');
+  // When every rival piece is in a mill, any can go.
+  const all = Trilha.apply(tr('ww......bbb.............', { hand: { w: 1, b: 0 } }), { type: 'place', to: 2 });
+  assert.strictEqual(Trilha.legalMoves(all).length, 3);
+  // Moving phase: adjacent only; flying at 3 pieces.
+  const fly = tr('w.......w.......w.....bb', { turn: 'w' });
+  // white has exactly 3 pieces: it flies to every empty point
+  assert.strictEqual(Trilha.legalMoves(fly).length, 3 * 19);
+  const walk = tr('w.......w.......w...w.bb', { turn: 'w' });
+  assert(Trilha.legalMoves(walk).every((x) => Trilha.ADJ[x.from].includes(x.to)), 'adjacent moves with 4 pieces');
+  // Fewer than 3 pieces after placing loses; no legal move loses.
+  same(Trilha.status(tr('ww......bbb.............', { turn: 'b' })), { winner: 1, reason: 'fewPieces' });
+  // Black on the outer corners, White on the outer midpoints: Black can't move and loses.
+  same(Trilha.status(tr('bwbwbwbw................', { turn: 'b' })), { winner: 0, reason: 'blocked' });
+  assert(!Trilha.apply(g0, { type: 'move', from: 0, to: 1 }), 'no moving while placing');
+  // Bot plays legal moves to a result.
+  let g = Trilha.init(), n = 0;
+  while (g.winner === undefined && n++ < 300) { const x = Trilha.apply(g, Trilha.bot(g, Math.random)); assert(x, 'bot move legal'); g = x; }
+}
+console.log('✔ trilha: placing, mills and protected pieces, removal, adjacent moves, flying, losses, bot');
 
 // ---------------- Dominoes ----------------
 {
