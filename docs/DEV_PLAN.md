@@ -35,6 +35,6 @@ Site: https://classicos.pages.dev · rooms `CLS-XXXXXXXX` · storage prefix `cla
 ## M3 — extras
 - Spectator view, saved/resumable games, more variants (e.g. American checkers, Fischer random).
 
-## Open questions (owner)
-- Checkers rule set: Brazilian (as above) confirmed?
-- Dominoes: draw-from-boneyard vs. block (no draw) default; target score.
+## Decisions (owner, 2026-12-09)
+- Checkers: Brazilian rules.
+- Dominoes: draw from the boneyard, then pass (4 players: play or pass); match to 100 points.
