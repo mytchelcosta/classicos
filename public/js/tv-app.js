@@ -182,7 +182,7 @@
       <section class="hero">
         <div class="hero-text">
           <h1 class="sr-only">Clássicos</h1>
-          <p class="kicker">${tr('appTagline')}</p>
+          <img class="hero-logo" src="assets/brand/logo-${engine.state.settings.lang === 'en' ? 'en' : 'pt'}.svg" alt="" width="1000" height="360" />
           <h2>${tr('lobbyTitle')}</h2>
           <p class="muted">${tr('lobbySub')}</p>
         </div>
