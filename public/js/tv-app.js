@@ -65,6 +65,7 @@
     ui.lastSeq = engine.seq;
     clearSel();
     ui.armed = null;
+    if (engine.state.phase !== 'over') ui.ovMin = false;
     const g = engine.state.game;
     if (engine.kind === 'dominoes' && g && g.roundResult && engine.state.phase === 'playing') {
       if (!ui.nextAt) ui.nextAt = Date.now() + 12000;
@@ -184,8 +185,9 @@
           <div class="panel-head">
             <h3>${tr('players')} <span class="muted small">${min === max ? tr('seats2') : tr('seatsHint', { min, max })}</span></h3>
             <div class="row">
-              ${max > 2 ? `<button type="button" class="btn" id="btn-add-player" ${n >= max ? 'disabled' : ''}>${tr('addPlayer')}</button>
-              <button type="button" class="btn" id="btn-add-bot" ${n >= max ? 'disabled' : ''}>${tr('addBot')}</button>` : `<button type="button" class="btn" id="btn-swap">${tr('swapSides')}</button>`}
+              ${n < max ? `<button type="button" class="btn" id="btn-add-player">${tr('addPlayer')}</button>
+              <button type="button" class="btn" id="btn-add-bot">${tr('addBot')}</button>` : ''}
+              ${max === 2 && n === 2 ? `<button type="button" class="btn" id="btn-swap">${tr('swapSides')}</button>` : ''}
             </div>
           </div>
           <div class="seats">${engine.state.seats.map(seatCard).join('')}</div>
@@ -193,7 +195,7 @@
         <section class="panel">
           <h3>${tr('settings')}</h3>
           ${kind === 'dominoes' ? `<label class="field-label">${tr('target')}</label><div class="seg" id="seg-target" role="group">${targets}</div>` : ''}
-          ${PUZZLE(kind) ? `<label class="field-label">${tr('mode')}</label><div class="seg wrap" id="seg-mode" role="group">${window.GAME_LIMITS.MODES.map((m) => `<button type="button" class="${engine.state.settings.mode === m ? 'active' : ''}" data-mode="${m}">${tr(MODE_KEYS[m])}</button>`).join('')}</div>` : ''}
+          ${PUZZLE(kind) ? `<label class="field-label">${tr('mode')}</label><div class="seg wrap" id="seg-mode" role="group">${window.GAME_LIMITS.MODES.map((m) => `<button type="button" class="${engine.state.settings.mode === m ? 'active' : ''}" data-mode="${m}" ${m !== 'coop' && n < 2 ? 'disabled' : ''}>${tr(MODE_KEYS[m])}</button>`).join('')}</div>` : ''}
           ${kind === 'minas' ? `<label class="field-label">${tr('level')}</label><div class="seg wrap" id="seg-level" role="group">${window.GAME_LIMITS.LEVELS.map((m) => `<button type="button" class="${engine.state.settings.level === m ? 'active' : ''}" data-level="${m}">${tr(LEVEL_KEYS[m])}</button>`).join('')}</div>` : ''}
           ${kind === 'naval' ? `<label class="field-label">${tr('boardSize')}</label><div class="seg wrap" id="seg-size" role="group">${window.ClassicRules.Naval.SIZES.map((v) => `<button type="button" class="${engine.state.settings.navalSize === v ? 'active' : ''}" data-size="${v}">${v}×${v}</button>`).join('')}</div>` : ''}
           <label class="field-label">${tr('effects')}</label>
@@ -367,10 +369,15 @@
   function overOverlay() {
     if (engine.state.phase !== 'over') return '';
     const { title, sub } = resultText();
-    return `<div class="overlay"><div class="ov-card">
+    const again = `<button type="button" class="cta" data-act="rematch">${tr(engine.kind === 'dominoes' ? 'newMatch' : 'rematch')}</button>`;
+    // A compact sheet at the bottom of the board; it folds into a bar so the final position stays visible.
+    if (ui.ovMin) {
+      return `<div class="ov-bar"><span class="ov-title">${esc(title)}</span>${again}<button type="button" class="btn sm" data-act="ovmax">${tr('showResult')}</button></div>`;
+    }
+    return `<div class="overlay result"><div class="ov-card">
       <p class="kicker">${tr('gameOver')}</p><h2>${esc(title)}</h2><p class="muted">${esc(sub)}</p>
-      <div class="row center"><button type="button" class="cta" data-act="rematch">${tr(engine.kind === 'dominoes' ? 'newMatch' : 'rematch')}</button>
-      <button type="button" class="btn" data-act="lobby">${tr('backToLobby')}</button></div></div></div>`;
+      <div class="row center">${again}<button type="button" class="btn" data-act="lobby">${tr('backToLobby')}</button>
+      <button type="button" class="btn" data-act="ovmin">${tr('showBoard')}</button></div></div></div>`;
   }
 
   function stageChess() {
@@ -628,6 +635,8 @@
     const [what, seatId] = cmd.split(':');
     switch (what) {
       case 'lobby': engine.backToLobby(); break;
+      case 'ovmin': ui.ovMin = true; render(); break;
+      case 'ovmax': ui.ovMin = false; render(); break;
       case 'rematch': engine.rematch(); break;
       case 'next': ui.nextAt = 0; engine.nextRound(); break;
       case 'roll': if (actor) engine.act(actor.id, { type: 'roll' }); break;

@@ -116,10 +116,20 @@ async function main() {
     assert(p.view.boards.every((b) => !/[m*]/.test(b.cells)), 'no mines shown while playing');
     assert(txt.length < 16000);
   }
-  const solo = new sb.GameEngine(); solo.setGame('resta1'); solo.removeSeat('p2'); solo.updateSettings({ mode: 'turns' });
-  assert.strictEqual(solo.startGame(), false, 'turns needs 2 players');
-  solo.updateSettings({ mode: 'coop' });
+  // Seat count drives the puzzle mode, and switching back to a 2-player game restores a rival.
+  const solo = new sb.GameEngine(); solo.setGame('resta1'); solo.updateSettings({ mode: 'turns' });
+  solo.removeSeat('p2');
+  assert.strictEqual(solo.state.settings.mode, 'coop', 'one player -> solo');
+  solo.updateSettings({ mode: 'turns' });
+  assert.strictEqual(solo.state.settings.mode, 'coop', 'turns refused with one player');
+  solo.addSeat(true);
+  assert.strictEqual(solo.state.settings.mode, 'turns', 'previous mode comes back with a second player');
+  solo.removeSeat(solo.state.seats[1].id);
   assert.strictEqual(solo.startGame(), true, 'solo play with one seat');
+  solo.backToLobby();
+  solo.setGame('chess');
+  assert.strictEqual(solo.state.seats.length, 2, 'a 2-player game gets its second seat back');
+  assert(solo.state.seats[1].isBot);
   for (const kind of ['chess', 'checkers', 'backgammon']) {
     const x = new sb.GameEngine(); x.setGame(kind); x.startGame();
     const p = x.buildSeatPayload('p1');

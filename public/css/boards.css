@@ -169,6 +169,7 @@ button.mc { cursor: pointer; }
 .mc.flg::before { content: ''; position: absolute; left: 32%; top: 20%; width: 6%; height: 60%; background: #2a1f14; }
 .mc.mine::after, .mc.blown::after { content: ''; position: absolute; inset: 26%; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #666, #111 70%); }
 .mc.blown { background: #c2463c; }
+.mc.mine { background: linear-gradient(160deg, #8fa070, #6e7f53); }
 .mc.last { box-shadow: inset 0 0 0 2px #c9a15a; }
 .mc.n1 { color: #2456a6; } .mc.n2 { color: #2f7d3a; } .mc.n3 { color: #b8322a; } .mc.n4 { color: #3b2a8a; }
 .mc.n5 { color: #7d2a1b; } .mc.n6 { color: #1d7a78; } .mc.n7 { color: #222; } .mc.n8 { color: #666; }
