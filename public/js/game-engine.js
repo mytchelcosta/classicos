@@ -844,8 +844,14 @@
     }
 
     makeSeat(n, isBot) {
-      return { id: `p${n}`, name: `${isBot ? 'Bot' : 'Jogador'} ${n}`, isBot, connected: false };
+      return { id: `p${n}`, name: this.defaultName(n, isBot), isBot, connected: false };
     }
+
+    defaultName(n, isBot) {
+      const en = this.state && this.state.settings.lang === 'en';
+      return `${isBot ? 'Bot' : en ? 'Player' : 'Jogador'} ${n}`;
+    }
+    isDefaultName(name) { return /^(Bot|Jogador|Player) \d+$/.test(name); }
 
     changed() {
       this.seq += 1;
@@ -911,6 +917,7 @@
       const s = this.getSeat(seatId);
       if (!s || this.state.phase !== 'lobby') return false;
       s.isBot = Boolean(isBot);
+      if (this.isDefaultName(s.name)) s.name = this.defaultName(Number(s.id.slice(1)), s.isBot);
       this.changed();
       return true;
     }
@@ -934,7 +941,10 @@
 
     updateSettings(patch) {
       if (!patch) return;
-      if (patch.lang === 'pt' || patch.lang === 'en') this.state.settings.lang = patch.lang;
+      if (patch.lang === 'pt' || patch.lang === 'en') {
+        this.state.settings.lang = patch.lang;
+        for (const s of this.state.seats) if (this.isDefaultName(s.name)) s.name = this.defaultName(Number(s.id.slice(1)), s.isBot);
+      }
       if (TARGETS.includes(patch.target) && this.state.phase === 'lobby') this.state.settings.target = patch.target;
       this.changed();
     }

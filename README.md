@@ -1,6 +1,6 @@
 # Clássicos
 
-A Gametable party game: open it on the main screen (TV, tablet or computer). Each player scans their own QR code and plays from their phone, or everyone shares the main screen.
+Four classics in one Gametable title: **xadrez / chess, damas / checkers (Brazilian rules), dominó / dominoes and gamão / backgammon**. Open it on the main screen (TV, tablet or computer). Each player scans their own QR code and plays from their phone, or everyone shares the main screen. Any seat can be an AI bot.
 
 - Live: https://classicos.pages.dev
 - Rules: [docs/INSTRUCTIONS.md](docs/INSTRUCTIONS.md)
@@ -9,22 +9,16 @@ A Gametable party game: open it on the main screen (TV, tablet or computer). Eac
 ## Run
 ```bash
 npm ci
-npm start          # local Wi-Fi server on :3100 (phones join over the LAN)
-npm test           # rules, secrecy, i18n, server security, seat crypto
-npm run test:fuzz  # hostile phone messages
-```
-
-## What's already here
-- **Lobby:** seats with a Player / AI bot switch, QR join, PT | EN, light/dark and Auto / Full / Lite effects.
-- **Game shell:** a turn loop where each phone holds a private secret. It's an example of private per-player data.
+npm start          # local Wi-Fi server on :3100 (phones j## What's here
+- **Rules engines** (`public/js/game-engine.js`): one pure module per game with complete legal-move generation; every move from a phone or the main screen is matched against it.
+- **Bots:** chess alpha-beta with capture search, checkers alpha-beta, greedy dominoes, backgammon that scores every full play (pips, blots, made points).
+- **Phones:** tap-to-select / tap-to-move on your own board view; domino hands are private to their phone.
+- **Look:** wood, stone and felt drawn in CSS/SVG, self-drawn pieces (no image assets), light/dark, Auto / Full / Lite effects.
 - **Connections:** shared relay + local Wi-Fi + PeerJS, every phone message sealed with seat keys.
-- **Security:** strict CSP (`public/_headers`), self-hosted fonts and a hardened local server.
-- **CI:** tests and fuzz gate every deploy, and each PR gets a preview URL.
+- **Tests:** chess perft on five positions plus edge cases for all four games (`tests/rules.js`), payload secrecy, fuzz of every phone action in every game, screenshot harness (`tools/screens.js`).
+- **Plan:** [docs/DEV_PLAN.md](docs/DEV_PLAN.md).
 
-## Make it a game
-1. **Mechanics:** in `public/js/game-engine.js`, replace the parts marked `GAME:` (setup, turns, bots, actions, payload).
-2. **Theme:** restyle the parts marked `THEME:` in `css/` and `assets/brand/`, and add the logo from `gametable/brand/`.
-3. **Rules page:** write `docs/INSTRUCTIONS.md` in PT and EN.
+STRUCTIONS.md` in PT and EN.
 4. **Gametable side:** follow the "New game checklist" in `STANDARD.md` (relay allowlist, hub card, secret).
 
 ## TV tips
