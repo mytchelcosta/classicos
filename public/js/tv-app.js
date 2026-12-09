@@ -108,7 +108,7 @@
   window.addEventListener('fx-change', () => render()); // keeps the lobby setting and the toggle in sync
 
   // ---------- Lobby ----------
-  const GAME_KEYS = { chess: 'gChess', checkers: 'gCheckers', trilha: 'gTrilha', dominoes: 'gDominoes', backgammon: 'gBackgammon' };
+  const GAME_KEYS = { chess: 'gChess', checkers: 'gCheckers', trilha: 'gTrilha', dominoes: 'gDominoes', backgammon: 'gBackgammon', naval: 'gNaval' };
   const CROWN = '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M8 27l3-13 6 7 3-10 3 10 6-7 3 13z"/></svg>';
   function gameArt(kind) {
     switch (kind) {
@@ -116,12 +116,13 @@
       case 'checkers': return `<div class="art art-checkers"><span class="ck ck-b"></span><span class="ck ck-w ck-k">${CROWN}</span></div>`;
       case 'trilha': return `<div class="art art-trilha">${B.trilha({ board: ['w', '', 'b', '', 'w', '', '', 'b', '', 'w', '', '', '', 'b', '', '', 'w', '', '', '', '', '', 'b', ''] })}</div>`;
       case 'dominoes': return `<div class="art art-dominoes">${B.tile(6, 6, { vertical: true })}${B.tile(6, 3, { vertical: true })}</div>`;
+      case 'naval': return `<div class="art art-naval">${B.navalGrid(6, { ships: [[7, 8, 9], [27, 33]], shots: '.'.repeat(8) + 'x' + '.'.repeat(11) + 'o' + '.'.repeat(6) + 'x' + '.'.repeat(5) + 'x' + '.'.repeat(2) })}</div>`;
       case 'backgammon': return `<div class="art art-backgammon">${B.die(5)}${B.die(3, { cls: 'db' })}</div>`;
       default: return '';
     }
   }
   function sideLabel(i) {
-    if (engine.kind === 'dominoes') return '';
+    if (!engine.twoPlayer()) return '';
     return `<span class="chip ${i === 0 ? 'chip-w' : 'chip-b'}">${tr(i === 0 ? 'white' : 'black')}${i === 0 && engine.kind !== 'backgammon' ? ` · ${tr('startsFirst')}` : ''}</span>`;
   }
 
@@ -187,6 +188,7 @@
         <section class="panel">
           <h3>${tr('settings')}</h3>
           ${kind === 'dominoes' ? `<label class="field-label">${tr('target')}</label><div class="seg" id="seg-target" role="group">${targets}</div>` : ''}
+          ${kind === 'naval' ? `<label class="field-label">${tr('boardSize')}</label><div class="seg wrap" id="seg-size" role="group">${window.ClassicRules.Naval.SIZES.map((v) => `<button type="button" class="${engine.state.settings.navalSize === v ? 'active' : ''}" data-size="${v}">${v}×${v}</button>`).join('')}</div>` : ''}
           <label class="field-label">${tr('effects')}</label>
           <div class="seg" id="seg-fx" role="group">${fxBtns}</div>
           <p class="muted small">${esc(fxNote)}</p>
@@ -205,6 +207,7 @@
     app.querySelectorAll('[data-remove]').forEach((b) => (b.onclick = () => engine.removeSeat(b.dataset.remove)));
     app.querySelectorAll('[data-name]').forEach((inp) => (inp.onchange = () => engine.renameSeat(inp.dataset.name, inp.value)));
     app.querySelectorAll('#seg-fx [data-fx]').forEach((b) => (b.onclick = () => window.GameFX.setFxPref(b.dataset.fx)));
+    app.querySelectorAll('#seg-size [data-size]').forEach((b) => (b.onclick = () => engine.updateSettings({ navalSize: Number(b.dataset.size) })));
     app.querySelectorAll('#seg-target [data-target]').forEach((b) => (b.onclick = () => engine.updateSettings({ target: Number(b.dataset.target) })));
   }
 
@@ -217,7 +220,7 @@
   // Flip 2-player boards when only the second seat is human, so that player sits at the bottom.
   function flipped() {
     const s = engine.state.seats;
-    return engine.kind !== 'dominoes' && s[0].isBot && !s[1].isBot;
+    return engine.twoPlayer() && s[0].isBot && !s[1].isBot;
   }
 
   function statusLine() {
@@ -231,6 +234,14 @@
       const ms = engine.legalMoves();
       if (ms[0] && ms[0].type === 'draw') return `<p class="status">${tr('mustDraw')}</p>`;
       if (ms[0] && ms[0].type === 'pass') return `<p class="status">${tr('mustPass')}</p>`;
+    }
+    if (engine.kind === 'naval') {
+      if (g.phase === 'setup') return `<p class="status">${tr('waitingFleets', { n: g.ready.filter((x) => !x).length })}</p>`;
+      if (g.last) {
+        const L = g.last, who = st.seats[L.seat].name, tgt = st.seats[L.target].name;
+        const k = { miss: 'shotMiss', hit: 'shotHit', sunk: 'shotSunk', out: 'shotOut' }[L.result];
+        return `<p class="status ${L.result === 'miss' ? 'muted' : 'warn'}">${esc(tr(k, { name: who, target: tgt, n: L.len }))}</p>`;
+      }
     }
     if (engine.kind === 'trilha' && g.remove && a) return `<p class="status warn">${esc(a.isBot ? tr('removing', { name: a.name }) : tr('removePiece'))}</p>`;
     if (a && a.isBot) return `<p class="status muted">${esc(tr('thinking', { name: a.name }))}</p>`;
@@ -266,6 +277,14 @@
         extra = `<p class="meta">${tr('pip')} ${window.ClassicRules.Backgammon.pip(g, c)} · ${tr('bearOff')} ${g.off[c]}/15</p>`;
         break;
       }
+      case 'naval': {
+        const sunkN = g.phase === 'battle' ? window.ClassicRules.Naval.sunkShips(g, i).length : 0;
+        chip = g.phase === 'setup' ? `<span class="badge ${g.ready[i] ? 'on' : ''}">${tr(g.ready[i] ? 'readyMark' : 'placing')}</span>`
+          : !g.alive[i] ? `<span class="badge">${tr('out')}</span>` : '';
+        extra = g.phase === 'battle' ? `<p class="meta">${g.fleet.length - sunkN}/${g.fleet.length}</p>` : '';
+        if (g.phase === 'setup' && !s.isBot && !g.ready[i]) extra += `<div class="pc-actions"><button type="button" class="btn sm" data-act="navrand:${s.id}">${tr('randomReady')}</button></div>`;
+        break;
+      }
       case 'dominoes': {
         const cnt = g.hands[i].length;
         extra = `<div class="mini-hand">${Array.from({ length: Math.min(cnt, 12) }, () => B.tile(0, 0, { vertical: true, back: true })).join('')}<span class="muted small">${tr('tiles', { n: cnt })}</span></div>`;
@@ -275,7 +294,7 @@
       default:
     }
     let actions = '';
-    if (!s.isBot && st.phase === 'playing' && engine.kind !== 'dominoes') {
+    if (!s.isBot && st.phase === 'playing' && engine.twoPlayer()) {
       const armed = ui.armed === `resign:${s.id}`;
       actions = `<div class="pc-actions">
         ${['chess', 'checkers', 'trilha'].includes(engine.kind) && st.drawOffer == null ? `<button type="button" class="btn sm" data-act="offer:${s.id}">${tr('offerDraw')}</button>` : ''}
@@ -364,6 +383,20 @@
     return `<div class="board-wrap">${B.trilha(v, o)}</div>`;
   }
 
+  function stageNaval() {
+    const g = engine.state.game, v = engine.publicView(), st = engine.state;
+    const actor = localActor();
+    const me = actor ? engine.seatIndex(actor.id) : -1;
+    const seas = st.seats.map((s, i) => {
+      const live = v.phase === 'battle' && me >= 0 && i !== me && v.alive[i];
+      const label = v.phase === 'setup' ? tr(v.ready[i] ? 'readyMark' : 'placing') : !v.alive[i] ? tr('out') : live ? tr('fireAt', { name: s.name }) : '';
+      const last = v.last && v.last.target === i ? v.last.cell : -1;
+      return `<div class="sea-box ${v.turn === i && v.phase === 'battle' ? 'turn' : ''} ${v.alive[i] ? '' : 'dead'}"><div class="sea-head"><span class="pc-name">${esc(s.name)}</span><span class="muted small">${esc(label)}</span></div>
+        ${B.navalGrid(v.size, { shots: v.shots[i], sunk: v.sunk[i], last, interactive: live, target: i })}</div>`;
+    }).join('');
+    return `<div class="seas seas-${st.seats.length}">${seas}</div>`;
+  }
+
   function stageBackgammon() {
     const v = engine.publicView();
     const actor = localActor();
@@ -424,9 +457,9 @@
   function renderGame() {
     const st = engine.state;
     const a = engine.activeSeat();
-    const stage = { chess: stageChess, checkers: stageCheckers, trilha: stageTrilha, backgammon: stageBackgammon, dominoes: stageDominoes }[engine.kind]();
+    const stage = { chess: stageChess, checkers: stageCheckers, trilha: stageTrilha, naval: stageNaval, backgammon: stageBackgammon, dominoes: stageDominoes }[engine.kind]();
     const near = flipped() ? 1 : 0; // the seat at the bottom of the board
-    const cards = engine.kind === 'dominoes' ? st.seats.map((s, i) => playerCard(s, i)).join('')
+    const cards = !engine.twoPlayer() ? st.seats.map((s, i) => playerCard(s, i)).join('')
       : [1 - near, near].map((i) => playerCard(st.seats[i], i)).join(''); // far side first, like the board
     app.innerHTML = `
       <section class="table table-${engine.kind}">
@@ -462,7 +495,10 @@
     const tileEl = e.target.closest('[data-tile]');
     const sideEl = e.target.closest('[data-side]');
     const promoEl = e.target.closest('[data-promo]');
-    if (promoEl && ui.promo) {
+    const cellEl = e.target.closest('[data-cell]');
+    if (cellEl && engine.kind === 'naval') {
+      engine.act(actor.id, { type: 'shot', target: Number(cellEl.dataset.target), cell: Number(cellEl.dataset.cell) });
+    } else if (promoEl && ui.promo) {
       engine.act(actor.id, { from: ui.promo.from, to: ui.promo.to, promo: promoEl.dataset.promo });
     } else if (sqEl && engine.kind === 'trilha') {
       const r = B.Pick.trTap(moves, ui.sel, Number(sqEl.dataset.sq));
@@ -518,6 +554,7 @@
       case 'reveal': ui.reveal = true; render(); break;
       case 'hide': ui.reveal = false; ui.tileSel = null; render(); break;
       case 'offer': engine.offerDraw(seatId); break;
+      case 'navrand': engine.fleet(seatId, { op: 'random' }); engine.fleet(seatId, { op: 'ready' }); break;
       case 'accept': engine.answerDraw(seatId, true); break;
       case 'decline': engine.answerDraw(seatId, false); break;
       case 'resign':

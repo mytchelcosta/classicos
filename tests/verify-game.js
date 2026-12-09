@@ -93,6 +93,18 @@ async function main() {
     if (!a) break;
     d.act(a.id, sb.ClassicRules.Dominoes.bot(d.state.game));
   }
+  // Naval: each phone gets only its own fleet; afloat ships never appear in public data.
+  const nv = new sb.GameEngine();
+  nv.setGame('naval'); nv.setSeatType('p2', false); nv.addSeat(false);
+  nv.startGame();
+  for (const s of nv.state.seats) { nv.handleSeatAction(s.id, { type: 'FLEET', op: 'random' }); nv.handleSeatAction(s.id, { type: 'FLEET', op: 'ready' }); }
+  assert.strictEqual(nv.state.game.phase, 'battle');
+  for (const s of nv.state.seats) {
+    const p = nv.buildSeatPayload(s.id), i = nv.seatIndex(s.id);
+    assert.strictEqual(JSON.stringify(p.fleet), JSON.stringify(nv.state.game.layouts[i]), 'own fleet sent');
+    assert(!JSON.stringify(p).includes('"layouts"'), 'never send all layouts');
+    assert(p.view.sunk.every((x) => x.length === 0), 'nothing sunk yet, so no ship cells in public');
+  }
   for (const kind of ['chess', 'checkers', 'backgammon']) {
     const x = new sb.GameEngine(); x.setGame(kind); x.startGame();
     const p = x.buildSeatPayload('p1');

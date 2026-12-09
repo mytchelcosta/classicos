@@ -15,7 +15,7 @@ const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296);
 const pick = (a) => a[Math.floor(rnd() * a.length)];
 const int = (lo, hi) => lo + Math.floor(rnd() * (hi - lo + 1));
 const TURN_GATED = ['MOVE', 'ROLL', 'DRAW_TILE', 'PASS'];
-const TYPES = TURN_GATED.concat(['HELLO', 'SET_NAME', 'NEXT_ROUND', 'RESIGN', 'OFFER_DRAW', 'ANSWER_DRAW', 'END_TURN', 'BOGUS', '', '__proto__', 'constructor', 'toString']);
+const TYPES = TURN_GATED.concat(['FLEET', 'FLEET', 'HELLO', 'SET_NAME', 'NEXT_ROUND', 'RESIGN', 'OFFER_DRAW', 'ANSWER_DRAW', 'END_TURN', 'BOGUS', '', '__proto__', 'constructor', 'toString']);
 const JUNK = [null, undefined, 0, -1, 1e9, NaN, '', 'x'.repeat(500), '<script>', {}, [], { length: 3 }, true, '__proto__', 'bar', 'off', 'L', '6-6', [0, 1], 3.5];
 
 function junkMove() {
@@ -38,6 +38,7 @@ function legalAsMessage(e) {
     case 'chess': return { type: 'MOVE', move: { from: m.from, to: m.to, promo: m.promo } };
     case 'checkers': return { type: 'MOVE', move: { path: m.path } };
     case 'trilha': return { type: 'MOVE', move: m };
+    case 'naval': return { type: 'MOVE', move: { target: m.target, cell: m.cell } };
     case 'dominoes': return m.type === 'play' ? { type: 'MOVE', move: { tile: m.tile, side: m.side } } : { type: m.type === 'draw' ? 'DRAW_TILE' : 'PASS' };
     case 'backgammon': return m.type === 'roll' ? { type: 'ROLL' } : { type: 'MOVE', move: { from: m.from, die: m.die } };
     default: return null;
@@ -60,6 +61,13 @@ function valid(e) {
       assert.strictEqual(g.board.length, 24);
       for (const c of ['w', 'b']) assert(g.board.filter((x) => x === c).length + g.hand[c] <= 9, 'at most 9 pieces');
       break;
+    case 'naval': {
+      const N = sb.ClassicRules.Naval;
+      assert(g.shots.every((x) => x.length === g.size * g.size));
+      assert(g.alive.some(Boolean), 'someone afloat');
+      g.layouts.forEach((L) => L.forEach((s, i) => { if (s) { assert.strictEqual(s.cells.length, g.fleet[i]); assert(N.fits(g.size, L, s.cells, i), 'ships never touch'); } }));
+      break;
+    }
     case 'dominoes': {
       const tiles = g.hands.flat().concat(g.boneyard, g.line).map(([a, b]) => Math.min(a, b) * 10 + Math.max(a, b));
       assert.strictEqual(new Set(tiles).size, 28, '28 distinct tiles');
@@ -81,7 +89,8 @@ for (const kind of sb.GAME_LIMITS.GAMES) {
   for (let n = 0; n < PER; n++) {
     const e = new sb.GameEngine({ random: rnd });
     e.setGame(kind);
-    if (kind === 'dominoes') while (e.state.seats.length < 2 + (n % 3)) e.addSeat(rnd() < 0.3);
+    if (kind === 'dominoes' || kind === 'naval') while (e.state.seats.length < 2 + (n % 3)) e.addSeat(rnd() < 0.3);
+    if (kind === 'naval') e.updateSettings({ navalSize: pick([8, 10, 15]) });
     e.state.seats.forEach((s) => e.setSeatType(s.id, rnd() < 0.25));
     e.startGame();
     for (let step = 0; step < 300 && e.state.phase !== 'lobby'; step++) {
@@ -91,7 +100,7 @@ for (const kind of sb.GAME_LIMITS.GAMES) {
       const r = rnd();
       if (r < 0.08) msg = pick(JUNK);
       else if (r < 0.45 && active && !active.isBot) { msg = legalAsMessage(e); if (rnd() < 0.5) { sent++; e.handleSeatAction(active.id, msg); msg = null; } }
-      else msg = { type: pick(TYPES), name: pick(JUNK.concat(['Ana'])), accept: pick([true, false, 'yes', 1]), move: junkMove() };
+      else msg = { type: pick(TYPES), op: pick(['random', 'ready', 'place', 'clear', 'unready', 'boom', null]), ship: pick([0, 1, 4, 30, -1, '2']), cell: int(-3, 910), dir: pick(['h', 'v', 'x']), name: pick(JUNK.concat(['Ana'])), accept: pick([true, false, 'yes', 1]), move: junkMove() };
       if (msg !== null) {
         const before = JSON.stringify(e.state.game);
         sent++;
@@ -109,6 +118,7 @@ for (const kind of sb.GAME_LIMITS.GAMES) {
       valid(e);
       assert(e.state.seats.every((s) => typeof s.name === 'string' && s.name.length <= sb.GAME_LIMITS.NAME_MAX), 'names valid');
       assert(!Object.prototype.polluted && !sb.Object.prototype.polluted, 'no prototype pollution');
+      if (kind === 'naval' && e.state.game && e.state.game.phase === 'setup' && rnd() < 0.2) { const h = pick(e.state.seats); e.handleSeatAction(h.id, { type: 'FLEET', op: 'random' }); e.handleSeatAction(h.id, { type: 'FLEET', op: 'ready' }); }
       if (rnd() < 0.4) e.stepBot();
       if (e.state.game && e.state.game.roundResult && rnd() < 0.3) e.nextRound();
       if (e.state.phase === 'over') { finished++; if (rnd() < 0.5) e.rematch(); else break; }

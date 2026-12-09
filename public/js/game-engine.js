@@ -964,14 +964,178 @@
   })();
 
   // =====================================================================================
+  // BATALHA NAVAL. Square board (8..30), fleet scaled to the size, 2-4 players.
+  // Setup is simultaneous and private: each seat builds a layout (ships may not touch, even
+  // diagonally) and marks ready. Battle: one shot per turn at a chosen opponent; a player whose
+  // ships are all sunk is out; last one afloat wins. Shots and sunk ships are public; afloat ships
+  // are known only to their owner.
+  // =====================================================================================
+  const Naval = (function () {
+    const SIZES = [8, 10, 15, 20, 30];
+    const FLEETS = {
+      8: [4, 3, 3, 2], 10: [5, 4, 3, 3, 2], 15: [5, 4, 4, 3, 3, 3, 2, 2],
+      20: [6, 5, 4, 4, 3, 3, 3, 2, 2, 2], 30: [6, 6, 5, 5, 4, 4, 4, 3, 3, 3, 3, 2, 2, 2, 2]
+    };
+    function init(players, size) {
+      const n = SIZES.includes(size) ? size : 10;
+      return {
+        size: n, fleet: FLEETS[n].slice(), players, phase: 'setup', turn: 0,
+        layouts: Array.from({ length: players }, () => FLEETS[n].map(() => null)), // [{cells}] per ship, null = not placed
+        ready: new Array(players).fill(false),
+        shots: Array.from({ length: players }, () => '.'.repeat(n * n)), // shots received: '.', 'o' miss, 'x' hit
+        alive: new Array(players).fill(true), last: null, winner: undefined
+      };
+    }
+    function shipCells(n, cell, len, dir) {
+      const r = Math.floor(cell / n), c = cell % n, out = [];
+      for (let k = 0; k < len; k++) {
+        const rr = dir === 'v' ? r + k : r, cc = dir === 'v' ? c : c + k;
+        if (rr >= n || cc >= n) return null;
+        out.push(rr * n + cc);
+      }
+      return out;
+    }
+    // Is placing `cells` legal next to the other ships (no overlap, no touching)?
+    function fits(n, ships, cells, skip) {
+      const block = new Set();
+      ships.forEach((s, i) => {
+        if (!s || i === skip) return;
+        for (const x of s.cells) {
+          const r = Math.floor(x / n), c = x % n;
+          for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+            const rr = r + dr, cc = c + dc;
+            if (rr >= 0 && rr < n && cc >= 0 && cc < n) block.add(rr * n + cc);
+          }
+        }
+      });
+      return cells.every((x) => !block.has(x));
+    }
+    function randomLayout(n, fleet, rng) {
+      for (let attempt = 0; attempt < 200; attempt++) {
+        const ships = fleet.map(() => null);
+        let ok = true;
+        for (let i = 0; i < fleet.length && ok; i++) {
+          ok = false;
+          for (let t = 0; t < 300; t++) {
+            const dir = rng() < 0.5 ? 'h' : 'v';
+            const cells = shipCells(n, Math.floor(rng() * n * n), fleet[i], dir);
+            if (cells && fits(n, ships, cells, i)) { ships[i] = { cells }; ok = true; break; }
+          }
+        }
+        if (ok) return ships;
+      }
+      return null;
+    }
+
+    // ---------- Setup (seat-scoped, not turn-gated) ----------
+    function setupAction(g, seat, a, rng) {
+      if (g.phase !== 'setup' || seat < 0 || seat >= g.players || g.ready[seat] && a.type !== 'unready') return null;
+      const n = clone(g);
+      const L = n.layouts[seat];
+      switch (a.type) {
+        case 'random': n.layouts[seat] = randomLayout(n.size, n.fleet, rng); if (!n.layouts[seat]) return null; break;
+        case 'clear': n.layouts[seat] = n.fleet.map(() => null); break;
+        case 'place': {
+          if (!Number.isInteger(a.ship) || a.ship < 0 || a.ship >= n.fleet.length) return null;
+          const cells = shipCells(n.size, a.cell, n.fleet[a.ship], a.dir);
+          if (!cells || !fits(n.size, L, cells, a.ship)) return null;
+          L[a.ship] = { cells };
+          break;
+        }
+        case 'ready': if (L.some((s) => !s)) return null; n.ready[seat] = true; break;
+        case 'unready': if (!n.ready[seat]) return null; n.ready[seat] = false; break;
+        default: return null;
+      }
+      if (n.ready.every(Boolean)) n.phase = 'battle';
+      return n;
+    }
+
+    function sunkShips(g, p) {
+      return g.layouts[p].filter((s) => s.cells.every((x) => g.shots[p][x] === 'x'));
+    }
+    function legalMoves(g) {
+      if (g.phase !== 'battle' || g.winner !== undefined) return [];
+      const out = [];
+      for (let p = 0; p < g.players; p++) {
+        if (p === g.turn || !g.alive[p]) continue;
+        for (let x = 0; x < g.size * g.size; x++) if (g.shots[p][x] === '.') out.push({ type: 'shot', target: p, cell: x });
+      }
+      return out;
+    }
+    function apply(g, m) {
+      if (!m || m.type !== 'shot' || g.phase !== 'battle' || g.winner !== undefined) return null;
+      const p = m.target, x = m.cell;
+      if (!Number.isInteger(p) || p === g.turn || p < 0 || p >= g.players || !g.alive[p]) return null;
+      if (!Number.isInteger(x) || x < 0 || x >= g.size * g.size || g.shots[p][x] !== '.') return null;
+      const n = clone(g);
+      const ship = n.layouts[p].find((s) => s.cells.includes(x));
+      n.shots[p] = n.shots[p].slice(0, x) + (ship ? 'x' : 'o') + n.shots[p].slice(x + 1);
+      let result = ship ? 'hit' : 'miss';
+      if (ship && ship.cells.every((c) => n.shots[p][c] === 'x')) result = 'sunk';
+      if (n.layouts[p].every((s) => s.cells.every((c) => n.shots[p][c] === 'x'))) { n.alive[p] = false; result = 'out'; }
+      n.last = { seat: g.turn, target: p, cell: x, result, len: ship ? ship.cells.length : 0 };
+      const left = n.alive.map((a, i) => (a ? i : -1)).filter((i) => i >= 0);
+      if (left.length === 1) { n.winner = left[0]; return n; }
+      do { n.turn = (n.turn + 1) % n.players; } while (!n.alive[n.turn]);
+      return n;
+    }
+    function status(g) { return g.winner !== undefined ? { winner: g.winner, reason: 'fleetSunk' } : null; }
+
+    // Public: shots, sunk ships, ready flags. Never an afloat ship.
+    function publicView(g) {
+      return {
+        size: g.size, fleet: g.fleet, players: g.players, phase: g.phase, turn: g.turn, ready: g.ready, alive: g.alive,
+        shots: g.shots, last: g.last,
+        sunk: g.layouts.map((L, p) => (g.phase === 'battle' ? sunkShips(g, p).map((s) => s.cells) : [])),
+        placed: g.layouts.map((L) => L.filter(Boolean).length)
+      };
+    }
+
+    // Bot: finish wounded ships first (extend a line of hits), else hunt on a parity grid.
+    function bot(g, rng) {
+      const ms = legalMoves(g);
+      if (!ms.length) return null;
+      const n = g.size;
+      const sunkCells = new Set();
+      for (let p = 0; p < g.players; p++) if (g.phase === 'battle') sunkShips(g, p).forEach((s) => s.cells.forEach((c) => sunkCells.add(`${p}:${c}`)));
+      const targets = [];
+      for (let p = 0; p < g.players; p++) {
+        if (p === g.turn || !g.alive[p]) continue;
+        const open = (x) => x >= 0 && x < n * n && g.shots[p][x] === '.';
+        for (let x = 0; x < n * n; x++) {
+          if (g.shots[p][x] !== 'x' || sunkCells.has(`${p}:${x}`)) continue;
+          const r = Math.floor(x / n), c = x % n;
+          const horiz = (c > 0 && g.shots[p][x - 1] === 'x' && !sunkCells.has(`${p}:${x - 1}`)) || (c < n - 1 && g.shots[p][x + 1] === 'x' && !sunkCells.has(`${p}:${x + 1}`));
+          const vert = (r > 0 && g.shots[p][x - n] === 'x' && !sunkCells.has(`${p}:${x - n}`)) || (r < n - 1 && g.shots[p][x + n] === 'x' && !sunkCells.has(`${p}:${x + n}`));
+          const cand = [];
+          if (!vert) { if (c > 0) cand.push(x - 1); if (c < n - 1) cand.push(x + 1); }
+          if (!horiz) { if (r > 0) cand.push(x - n); if (r < n - 1) cand.push(x + n); }
+          for (const y of cand) if (open(y)) targets.push({ type: 'shot', target: p, cell: y, w: horiz || vert ? 3 : 1 });
+        }
+      }
+      if (targets.length) {
+        const top = Math.max(...targets.map((t) => t.w));
+        const pool = targets.filter((t) => t.w === top);
+        const t = pool[Math.floor(rng() * pool.length)];
+        return { type: 'shot', target: t.target, cell: t.cell };
+      }
+      const parity = ms.filter((m) => (Math.floor(m.cell / n) + (m.cell % n)) % 2 === 0);
+      const pool = parity.length ? parity : ms;
+      return pool[Math.floor(rng() * pool.length)];
+    }
+
+    return { init, SIZES, FLEETS, setupAction, randomLayout, legalMoves, apply, status, publicView, bot, shipCells, fits, sunkShips };
+  })();
+
+  // =====================================================================================
   // GameEngine: lobby, seats, turn gating, bots, phone payloads.
   // =====================================================================================
-  const GAMES = ['chess', 'checkers', 'trilha', 'dominoes', 'backgammon'];
-  const SEATS = { chess: [2, 2], checkers: [2, 2], trilha: [2, 2], dominoes: [2, 4], backgammon: [2, 2] };
+  const GAMES = ['chess', 'checkers', 'trilha', 'dominoes', 'backgammon', 'naval'];
+  const SEATS = { chess: [2, 2], checkers: [2, 2], trilha: [2, 2], dominoes: [2, 4], backgammon: [2, 2], naval: [2, 4] };
   const MAX_SEATS = 4;
   const NAME_MAX = 18;
   const TARGETS = [50, 100, 150];
-  const MODULES = { chess: Chess, checkers: Checkers, trilha: Trilha, dominoes: Dominoes, backgammon: Backgammon };
+  const MODULES = { chess: Chess, checkers: Checkers, trilha: Trilha, dominoes: Dominoes, backgammon: Backgammon, naval: Naval };
   const isInt = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 
   class GameEngine {
@@ -982,7 +1146,7 @@
       this.state = {
         phase: 'lobby', // 'lobby' | 'playing' | 'over'
         seats: [this.makeSeat(1, false), this.makeSeat(2, true)],
-        settings: { lang: 'pt', game: 'chess', target: 100 },
+        settings: { lang: 'pt', game: 'chess', target: 100, navalSize: 10 },
         game: null,
         result: null, // { winner: seat index | null, reason, points? }
         drawOffer: null, // seat index that offered a draw (chess, checkers)
@@ -1016,6 +1180,7 @@
       switch (this.kind) {
         case 'chess': case 'checkers': case 'trilha': case 'backgammon': return g.turn === 'w' ? 0 : 1;
         case 'dominoes': return g.roundResult ? -1 : g.turn;
+        case 'naval': return g.phase === 'battle' && g.winner === undefined ? g.turn : -1;
         default: return -1;
       }
     }
@@ -1093,6 +1258,7 @@
         for (const s of this.state.seats) if (this.isDefaultName(s.name)) s.name = this.defaultName(Number(s.id.slice(1)), s.isBot);
       }
       if (TARGETS.includes(patch.target) && this.state.phase === 'lobby') this.state.settings.target = patch.target;
+      if (Naval.SIZES.includes(patch.navalSize) && this.state.phase === 'lobby') this.state.settings.navalSize = patch.navalSize;
       this.changed();
     }
 
@@ -1117,6 +1283,7 @@
         case 'trilha': return Trilha.init();
         case 'dominoes': return Dominoes.init(this.random, this.state.seats.length, this.state.settings.target);
         case 'backgammon': return Backgammon.init(this.random);
+        case 'naval': return Naval.init(this.state.seats.length, this.state.settings.navalSize);
         default: return null;
       }
     }
@@ -1164,7 +1331,26 @@
       return true;
     }
 
-    twoPlayer() { return this.kind !== 'dominoes'; }
+    twoPlayer() { return this.kind !== 'dominoes' && this.kind !== 'naval'; }
+
+    // Batalha naval setup: private, simultaneous, per seat (not turn-gated).
+    fleet(seatId, a) {
+      if (this.kind !== 'naval' || this.state.phase !== 'playing' || !a || typeof a !== 'object') return false;
+      const i = this.seatIndex(seatId);
+      const op = { random: 'random', clear: 'clear', ready: 'ready', unready: 'unready', place: 'place' }[a.op];
+      if (i < 0 || !op) return false;
+      const act = { type: op };
+      if (op === 'place') {
+        const n = this.state.game.size;
+        if (!isInt(a.ship, 0, 20) || !isInt(a.cell, 0, n * n - 1) || (a.dir !== 'h' && a.dir !== 'v')) return false;
+        Object.assign(act, { ship: a.ship, cell: a.cell, dir: a.dir });
+      }
+      const next = Naval.setupAction(this.state.game, i, act, this.random);
+      if (!next) return false;
+      this.state.game = next;
+      this.changed();
+      return true;
+    }
 
     resign(seatId) {
       const i = this.seatIndex(seatId);
@@ -1212,6 +1398,11 @@
     // Bots: called by the main screen on a timer, one move (or one backgammon step) per call.
     stepBot() {
       if (this.state.phase !== 'playing') return false;
+      if (this.kind === 'naval' && this.state.game.phase === 'setup') {
+        const s = this.state.seats.find((x, i) => x.isBot && !this.state.game.ready[i]);
+        if (s) { this.fleet(s.id, { op: 'random' }); return this.fleet(s.id, { op: 'ready' }); }
+        return false;
+      }
       const off = this.state.drawOffer;
       if (off != null && this.state.seats[1 - off] && this.state.seats[1 - off].isBot) {
         return this.answerDraw(this.state.seats[1 - off].id, false);
@@ -1243,6 +1434,9 @@
         case 'dominoes':
           if (typeof raw.tile !== 'string' || !/^[0-6]-[0-6]$/.test(raw.tile) || (raw.side !== 'L' && raw.side !== 'R')) return null;
           return { type: 'play', tile: raw.tile, side: raw.side };
+        case 'naval':
+          if (!isInt(raw.target, 0, 3) || !isInt(raw.cell, 0, 899)) return null;
+          return { type: 'shot', target: raw.target, cell: raw.cell };
         case 'backgammon':
           if (!(raw.from === 'bar' || isInt(raw.from, 0, 23)) || !isInt(raw.die, 1, 6)) return null;
           return { type: 'move', from: raw.from, die: raw.die };
@@ -1273,6 +1467,8 @@
           return playing && this.kind === 'dominoes' ? this.act(seatId, { type: 'draw' }) : false;
         case 'PASS':
           return playing && this.kind === 'dominoes' ? this.act(seatId, { type: 'pass' }) : false;
+        case 'FLEET':
+          return this.fleet(seatId, msg);
         case 'NEXT_ROUND':
           return this.nextRound();
         case 'RESIGN':
@@ -1295,6 +1491,7 @@
         case 'checkers': return { board: g.board, turn: g.turn, last: g.last };
         case 'trilha': return { board: g.board, turn: g.turn, last: g.last, hand: g.hand, remove: g.remove };
         case 'dominoes': return Dominoes.publicView(g);
+        case 'naval': return Naval.publicView(g);
         case 'backgammon': {
           const v = clone(g);
           v.pip = { w: Backgammon.pip(g, 'w'), b: Backgammon.pip(g, 'b') };
@@ -1323,7 +1520,8 @@
         players: this.state.seats.map((s) => ({ id: s.id, name: s.name, isBot: s.isBot, connected: s.connected })),
         view: this.state.phase === 'lobby' ? null : this.publicView(),
         hand: this.kind === 'dominoes' && g && idx >= 0 ? clone(g.hands[idx]) : null, // ONLY this seat's hand
-        moves: mine ? this.legalMoves() : [],
+        moves: mine && this.kind !== 'naval' ? this.legalMoves() : [], // naval: the phone derives open cells from the public grid
+        fleet: this.kind === 'naval' && g && idx >= 0 ? clone(g.layouts[idx]) : null, // ONLY this seat's ships
         result: this.state.result,
         drawOffer: this.state.drawOffer
       };
@@ -1331,6 +1529,6 @@
   }
 
   global.GameEngine = GameEngine;
-  global.ClassicRules = { Chess, Checkers, Dominoes, Backgammon, Trilha };
+  global.ClassicRules = { Chess, Checkers, Dominoes, Backgammon, Trilha, Naval };
   global.GAME_LIMITS = { MAX_SEATS, NAME_MAX, SEATS, GAMES, TARGETS };
 })(typeof window !== 'undefined' ? window : globalThis);

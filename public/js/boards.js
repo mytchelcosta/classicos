@@ -241,6 +241,36 @@
     return `<svg class="tr-board${o.interactive ? ' live' : ''}" viewBox="0 0 600 600" role="img" aria-label="Trilha"><rect class="frame" width="600" height="600" rx="22"/><rect class="wood" x="14" y="14" width="572" height="572" rx="14"/><g class="lines">${lines}</g>${pts}</svg>`;
   }
 
+  // ---------- Batalha naval ----------
+  // A sea grid. o: { shots: string, ships: [[cells]] (own, afloat or not), sunk: [[cells]], last: cell,
+  //   target: seat index for data attrs, interactive, win: { x, y, w } window, preview: Set (placement), bad }
+  function navalGrid(n, o) {
+    o = o || {};
+    const shots = o.shots || '.'.repeat(n * n);
+    const ship = new Map(), sunk = new Set();
+    (o.ships || []).forEach((cells, i) => cells && cells.forEach((c, k) => ship.set(c, { i, k, len: cells.length, h: cells.length > 1 && cells[1] - cells[0] === 1 })));
+    (o.sunk || []).forEach((cells) => cells.forEach((c) => sunk.add(c)));
+    const w = o.win ? o.win.w : n, x0 = o.win ? o.win.x : 0, y0 = o.win ? o.win.y : 0;
+    let html = '';
+    for (let r = y0; r < y0 + w; r++) {
+      for (let c = x0; c < x0 + w; c++) {
+        const i = r * n + c, s = shots[i];
+        const cls = ['nc'];
+        if (ship.has(i)) cls.push('ship');
+        if (sunk.has(i)) cls.push('sunk');
+        if (s === 'o') cls.push('miss');
+        if (s === 'x') cls.push('hit');
+        if (o.last === i) cls.push('last');
+        if (o.preview && o.preview.has(i)) cls.push(o.bad ? 'pv bad' : 'pv');
+        const open = s === '.' && o.interactive;
+        if (open) cls.push('open');
+        const attr = o.interactive ? ` data-cell="${i}"${o.target != null ? ` data-target="${o.target}"` : ''}` : '';
+        html += `<${o.interactive ? 'button type="button"' : 'div'} class="${cls.join(' ')}"${attr}></${o.interactive ? 'button' : 'div'}>`;
+      }
+    }
+    return `<div class="sea${o.interactive ? ' live' : ''}" style="--n:${w}">${html}</div>`;
+  }
+
   // ---------- Move pickers (tap-to-select logic shared by main screen and phones) ----------
   const Pick = {
     // Trilha steps: place / move / remove.
@@ -278,5 +308,5 @@
     }
   };
 
-  global.Boards = { sprite, pieceSvg, chess, checkers, trilha, capturedRow, tile, dominoLine, die, backgammon, Pick, sqName, PIECE_NAMES };
+  global.Boards = { sprite, pieceSvg, chess, checkers, trilha, navalGrid, capturedRow, tile, dominoLine, die, backgammon, Pick, sqName, PIECE_NAMES };
 })(typeof window !== 'undefined' ? window : globalThis);
