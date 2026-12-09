@@ -1,12 +1,22 @@
-// Main screen (TV / tablet / computer): lobby, QR join, game view. Renders from engine state only.
+// Main screen (TV / tablet / computer): lobby, QR join, the four tables. Renders from engine state only.
+// Shared-screen play: when the side to move is a human seat, the board here is tappable too.
 (function () {
-  const { t, escapeHtml: esc, getLang, setLang, getTheme, setTheme } = window.I18N;
+  const { t, escapeHtml: esc, getLang, setLang, getTheme, setTheme, store } = window.I18N;
+  const B = window.Boards;
   const app = document.getElementById('app');
-  const tr = (k, v) => t(k, v, engine.state.settings.lang);
+  document.body.insertAdjacentHTML('afterbegin', B.sprite());
 
-  const engine = new window.GameEngine({ onChange: () => { render(); syncSeats(); } });
+  const engine = new window.GameEngine({ onChange: () => { onEngineChange(); render(); syncSeats(); } });
+  const tr = (k, v) => t(k, v, engine.state.settings.lang);
   engine.state.settings.lang = setLang(getLang());
+  engine.state.seats.forEach((s) => { if (engine.isDefaultName(s.name)) s.name = engine.defaultName(Number(s.id.slice(1)), s.isBot); });
   setTheme(getTheme());
+  const saved = store.get('classicos_game');
+  if (window.GAME_LIMITS.GAMES.includes(saved)) engine.state.settings.game = saved; // before any render; seats start at 2
+
+  // UI-only selection state for shared-screen play.
+  const ui = { sel: null, path: [], promo: null, reveal: false, tileSel: null, armed: null, nextAt: 0, lastSeq: -1 };
+  function clearSel() { ui.sel = null; ui.path = []; ui.promo = null; ui.tileSel = null; }
 
   // ---------- QR codes ----------
   const qrCache = new Map();
@@ -40,8 +50,28 @@
     for (const s of engine.state.seats) if (!s.isBot) transport.sendToSeat(s.id, engine.buildSeatPayload(s.id));
   }
 
-  // Bots act on a timer so the table can follow along.
-  setInterval(() => engine.stepBot(), 1200);
+  // Bots act on a timer so the table can follow along; dominoes rounds advance on their own.
+  setInterval(() => {
+    engine.stepBot();
+    const g = engine.state.game;
+    if (engine.kind === 'dominoes' && g && g.roundResult && engine.state.phase === 'playing') {
+      if (ui.nextAt && Date.now() >= ui.nextAt) { ui.nextAt = 0; engine.nextRound(); }
+      else if (ui.nextAt) renderCountdown();
+    }
+  }, 1000);
+
+  function onEngineChange() {
+    if (engine.seq === ui.lastSeq) return;
+    ui.lastSeq = engine.seq;
+    clearSel();
+    ui.armed = null;
+    const g = engine.state.game;
+    if (engine.kind === 'dominoes' && g && g.roundResult && engine.state.phase === 'playing') {
+      if (!ui.nextAt) ui.nextAt = Date.now() + 12000;
+    } else ui.nextAt = 0;
+    const a = engine.activeSeat();
+    if (!a || a.isBot) ui.reveal = false;
+  }
 
   // ---------- Chrome ----------
   function renderChrome() {
@@ -77,13 +107,31 @@
   });
   window.addEventListener('fx-change', () => render()); // keeps the lobby setting and the toggle in sync
 
-  // ---------- Views ----------
-  function seatCard(s) {
+  // ---------- Lobby ----------
+  const GAME_KEYS = { chess: 'gChess', checkers: 'gCheckers', dominoes: 'gDominoes', backgammon: 'gBackgammon' };
+  const CROWN = '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M8 27l3-13 6 7 3-10 3 10 6-7 3 13z"/></svg>';
+  function gameArt(kind) {
+    switch (kind) {
+      case 'chess': return `<div class="art art-chess">${B.pieceSvg('n')}${B.pieceSvg('K')}</div>`;
+      case 'checkers': return `<div class="art art-checkers"><span class="ck ck-b"></span><span class="ck ck-w ck-k">${CROWN}</span></div>`;
+      case 'dominoes': return `<div class="art art-dominoes">${B.tile(6, 6, { vertical: true })}${B.tile(6, 3, { vertical: true })}</div>`;
+      case 'backgammon': return `<div class="art art-backgammon">${B.die(5)}${B.die(3, { cls: 'db' })}</div>`;
+      default: return '';
+    }
+  }
+  function sideLabel(i) {
+    if (engine.kind === 'dominoes') return '';
+    return `<span class="chip ${i === 0 ? 'chip-w' : 'chip-b'}">${tr(i === 0 ? 'white' : 'black')}${i === 0 && engine.kind !== 'backgammon' ? ` · ${tr('startsFirst')}` : ''}</span>`;
+  }
+
+  function seatCard(s, i) {
     const url = transport.getSeatUrl(s.id);
     const status = s.isBot ? '' : `<span class="badge ${s.connected ? 'on' : ''}">${tr(s.connected ? 'connected' : 'waitingPhone')}</span>`;
+    const [min] = window.GAME_LIMITS.SEATS[engine.kind];
     return `
       <article class="seat ${s.connected ? 'connected' : ''}">
         <div class="seat-head">
+          ${sideLabel(i)}
           <input class="seat-name" data-name="${s.id}" value="${esc(s.name)}" maxlength="${window.GAME_LIMITS.NAME_MAX}" aria-label="${esc(s.name)}" />
           ${status}
         </div>
@@ -93,7 +141,7 @@
             <button type="button" class="${s.isBot ? '' : 'active'}" data-type="${s.id}:player">${tr('typePlayer')}</button>
             <button type="button" class="${s.isBot ? 'active' : ''}" data-type="${s.id}:bot">${tr('typeBot')}</button>
           </div>
-          ${engine.state.seats.length > 2 ? `<button type="button" class="icon-x" data-remove="${s.id}" aria-label="${tr('remove')}">✕</button>` : ''}
+          ${engine.state.seats.length > min ? `<button type="button" class="icon-x" data-remove="${s.id}" aria-label="${tr('remove')}">✕</button>` : ''}
         </div>
       </article>`;
   }
@@ -103,7 +151,16 @@
     const fxBtns = [['auto', 'fxAuto'], ['full', 'fxFull'], ['lite', 'fxLite']]
       .map(([v, k]) => `<button type="button" class="${fxPref === v ? 'active' : ''}" data-fx="${v}">${tr(k)}</button>`).join('');
     const fxNote = fxPref === 'auto' ? tr('fxAutoNote', { mode: tr(window.GameFX.fxMode() === 'lite' ? 'fxLite' : 'fxFull') }) : '';
-    const full = engine.state.seats.length >= window.GAME_LIMITS.MAX_SEATS;
+    const kind = engine.kind;
+    const [min, max] = window.GAME_LIMITS.SEATS[kind];
+    const n = engine.state.seats.length;
+    const games = window.GAME_LIMITS.GAMES.map((g) => `
+      <button type="button" class="game-card ${g === kind ? 'active' : ''}" data-game="${g}" aria-pressed="${g === kind}">
+        ${gameArt(g)}
+        <span class="gc-name">${tr(GAME_KEYS[g])}</span>
+        <span class="gc-sub">${tr(`${GAME_KEYS[g]}Sub`)}</span>
+      </button>`).join('');
+    const targets = window.GAME_LIMITS.TARGETS.map((v) => `<button type="button" class="${engine.state.settings.target === v ? 'active' : ''}" data-target="${v}">${v}</button>`).join('');
     app.innerHTML = `
       <section class="hero">
         <div class="hero-text">
@@ -114,29 +171,32 @@
         </div>
         <button type="button" class="cta" id="btn-start">${tr('start')}</button>
       </section>
+      <section class="games" aria-label="${tr('chooseGame')}">${games}</section>
       <div class="lobby-grid">
         <section class="panel">
           <div class="panel-head">
-            <h3>${tr('players')} <span class="muted">${engine.state.seats.length}/${window.GAME_LIMITS.MAX_SEATS}</span></h3>
+            <h3>${tr('players')} <span class="muted small">${min === max ? tr('seats2') : tr('seatsHint', { min, max })}</span></h3>
             <div class="row">
-              <button type="button" class="btn" id="btn-add-player" ${full ? 'disabled' : ''}>${tr('addPlayer')}</button>
-              <button type="button" class="btn" id="btn-add-bot" ${full ? 'disabled' : ''}>${tr('addBot')}</button>
+              ${max > 2 ? `<button type="button" class="btn" id="btn-add-player" ${n >= max ? 'disabled' : ''}>${tr('addPlayer')}</button>
+              <button type="button" class="btn" id="btn-add-bot" ${n >= max ? 'disabled' : ''}>${tr('addBot')}</button>` : `<button type="button" class="btn" id="btn-swap">${tr('swapSides')}</button>`}
             </div>
           </div>
           <div class="seats">${engine.state.seats.map(seatCard).join('')}</div>
         </section>
         <section class="panel">
           <h3>${tr('settings')}</h3>
-          <!-- GAME: game-specific settings (map, difficulty, mode...) go here -->
+          ${kind === 'dominoes' ? `<label class="field-label">${tr('target')}</label><div class="seg" id="seg-target" role="group">${targets}</div>` : ''}
           <label class="field-label">${tr('effects')}</label>
           <div class="seg" id="seg-fx" role="group">${fxBtns}</div>
           <p class="muted small">${esc(fxNote)}</p>
         </section>
       </div>`;
 
-    app.querySelector('#btn-start').onclick = () => { if (!engine.startGame()) alertBox(tr('needTwo')); };
-    app.querySelector('#btn-add-player').onclick = () => engine.addSeat(false);
-    app.querySelector('#btn-add-bot').onclick = () => engine.addSeat(true);
+    app.querySelector('#btn-start').onclick = () => { if (!engine.startGame()) toast(tr('needTwo')); };
+    const ap = app.querySelector('#btn-add-player'); if (ap) ap.onclick = () => engine.addSeat(false);
+    const ab = app.querySelector('#btn-add-bot'); if (ab) ab.onclick = () => engine.addSeat(true);
+    const sw = app.querySelector('#btn-swap'); if (sw) sw.onclick = () => engine.swapSides();
+    app.querySelectorAll('[data-game]').forEach((b) => (b.onclick = () => { engine.setGame(b.dataset.game); store.set('classicos_game', b.dataset.game); }));
     app.querySelectorAll('[data-type]').forEach((b) => (b.onclick = () => {
       const [id, type] = b.dataset.type.split(':');
       engine.setSeatType(id, type === 'bot');
@@ -144,28 +204,305 @@
     app.querySelectorAll('[data-remove]').forEach((b) => (b.onclick = () => engine.removeSeat(b.dataset.remove)));
     app.querySelectorAll('[data-name]').forEach((inp) => (inp.onchange = () => engine.renameSeat(inp.dataset.name, inp.value)));
     app.querySelectorAll('#seg-fx [data-fx]').forEach((b) => (b.onclick = () => window.GameFX.setFxPref(b.dataset.fx)));
+    app.querySelectorAll('#seg-target [data-target]').forEach((b) => (b.onclick = () => engine.updateSettings({ target: Number(b.dataset.target) })));
+  }
+
+  // ---------- Game ----------
+  // Human seat that may act from this screen right now (shared-screen play), else null.
+  function localActor() {
+    const a = engine.activeSeat();
+    return a && !a.isBot ? a : null;
+  }
+  // Flip 2-player boards when only the second seat is human, so that player sits at the bottom.
+  function flipped() {
+    const s = engine.state.seats;
+    return engine.kind !== 'dominoes' && s[0].isBot && !s[1].isBot;
+  }
+
+  function statusLine() {
+    const st = engine.state, g = st.game, a = engine.activeSeat();
+    if (st.phase === 'over') return '';
+    if (engine.kind === 'chess' && g.last && g.last.check) return `<p class="status warn">${tr('check')}</p>`;
+    if (engine.kind === 'backgammon' && g.noMoves && g.last) {
+      return `<p class="status">${esc(tr('noMoves', { dice: g.last.rolled.join('-') }))}</p>`;
+    }
+    if (engine.kind === 'dominoes' && a && !g.roundResult && !a.isBot) {
+      const ms = engine.legalMoves();
+      if (ms[0] && ms[0].type === 'draw') return `<p class="status">${tr('mustDraw')}</p>`;
+      if (ms[0] && ms[0].type === 'pass') return `<p class="status">${tr('mustPass')}</p>`;
+    }
+    if (a && a.isBot) return `<p class="status muted">${esc(tr('thinking', { name: a.name }))}</p>`;
+    if (a && engine.kind === 'checkers' && ui.path.length > 1) return `<p class="status">${tr('continueCapture')}</p>`;
+    return a ? `<p class="status muted">${tr('onThisScreen')}</p>` : '';
+  }
+
+  function playerCard(s, i) {
+    const st = engine.state, g = st.game, a = engine.activeSeat();
+    const active = a && a.id === s.id;
+    let extra = '', chip = '';
+    switch (engine.kind) {
+      case 'chess':
+        chip = `<span class="chip ${i === 0 ? 'chip-w' : 'chip-b'}">${tr(i === 0 ? 'white' : 'black')}</span>`;
+        extra = `<div class="caps">${B.capturedRow(g.captured[i === 0 ? 'w' : 'b'])}</div>`;
+        break;
+      case 'checkers': {
+        chip = `<span class="chip ${i === 0 ? 'chip-w' : 'chip-b'}">${tr(i === 0 ? 'whiteCk' : 'blackCk')}</span>`;
+        const mine = g.board.filter((p) => p && p.toLowerCase() === (i === 0 ? 'w' : 'b'));
+        const kings = mine.filter((p) => p === p.toUpperCase()).length;
+        extra = `<p class="meta"><span class="ck-dot ${i === 0 ? 'ck-w' : 'ck-b'}"></span> ${mine.length - kings}${kings ? ` <span class="crown">${CROWN}</span> ${kings}` : ''}</p>`;
+        break;
+      }
+      case 'backgammon': {
+        const c = i === 0 ? 'w' : 'b';
+        chip = `<span class="chip ${i === 0 ? 'chip-w' : 'chip-b'}">${tr(i === 0 ? 'white' : 'black')}</span>`;
+        extra = `<p class="meta">${tr('pip')} ${window.ClassicRules.Backgammon.pip(g, c)} · ${tr('bearOff')} ${g.off[c]}/15</p>`;
+        break;
+      }
+      case 'dominoes': {
+        const cnt = g.hands[i].length;
+        extra = `<div class="mini-hand">${Array.from({ length: Math.min(cnt, 12) }, () => B.tile(0, 0, { vertical: true, back: true })).join('')}<span class="muted small">${tr('tiles', { n: cnt })}</span></div>`;
+        chip = `<span class="score">${g.scores[i]}</span>`;
+        break;
+      }
+      default:
+    }
+    let actions = '';
+    if (!s.isBot && st.phase === 'playing' && engine.kind !== 'dominoes') {
+      const armed = ui.armed === `resign:${s.id}`;
+      actions = `<div class="pc-actions">
+        ${['chess', 'checkers'].includes(engine.kind) && st.drawOffer == null ? `<button type="button" class="btn sm" data-act="offer:${s.id}">${tr('offerDraw')}</button>` : ''}
+        <button type="button" class="btn sm danger ${armed ? 'armed' : ''}" data-act="resign:${s.id}">${armed ? tr('tapAgain') : tr('resign')}</button>
+      </div>`;
+    }
+    return `<article class="pcard ${active ? 'active' : ''}">
+      <div class="pc-head"><span class="pc-name">${esc(s.name)}</span>${s.isBot ? `<span class="muted small">${tr('typeBot')}</span>` : `<span class="dot ${s.connected ? 'on' : ''}"></span>`}${chip}</div>
+      ${extra}${actions}
+    </article>`;
+  }
+
+  function drawOfferBox() {
+    const st = engine.state;
+    if (st.drawOffer == null || st.phase !== 'playing') return '';
+    const from = st.seats[st.drawOffer], to = st.seats[1 - st.drawOffer];
+    return `<div class="offer"><p>${esc(tr('drawOffered', { name: from.name }))}</p>
+      ${to && !to.isBot ? `<div class="row"><button type="button" class="btn" data-act="accept:${to.id}">${tr('accept')}</button><button type="button" class="btn" data-act="decline:${to.id}">${tr('decline')}</button></div>` : ''}</div>`;
+  }
+
+  function resultText() {
+    const r = engine.state.result;
+    if (!r) return { title: '', sub: '' };
+    const seats = engine.state.seats;
+    const winner = r.winner != null ? seats[r.winner] : null;
+    const title = winner ? tr(engine.kind === 'dominoes' ? 'matchOver' : 'wins', { name: winner.name }) : tr('draw');
+    let sub = r.reason === 'resign' ? tr('resigned', { name: seats[1 - r.winner].name }) : tr(r.reason === 'target' ? 'gameOver' : r.reason);
+    if (engine.kind === 'backgammon' && r.points) sub += ` · ${r.points === 1 ? tr('pointsOne') : tr('points', { n: r.points })}`;
+    return { title, sub };
+  }
+
+  function overOverlay() {
+    if (engine.state.phase !== 'over') return '';
+    const { title, sub } = resultText();
+    return `<div class="overlay"><div class="ov-card">
+      <p class="kicker">${tr('gameOver')}</p><h2>${esc(title)}</h2><p class="muted">${esc(sub)}</p>
+      <div class="row center"><button type="button" class="cta" data-act="rematch">${tr(engine.kind === 'dominoes' ? 'newMatch' : 'rematch')}</button>
+      <button type="button" class="btn" data-act="lobby">${tr('backToLobby')}</button></div></div></div>`;
+  }
+
+  function stageChess() {
+    const v = engine.publicView();
+    const actor = localActor();
+    const moves = actor ? engine.legalMoves() : [];
+    const o = { flip: flipped(), interactive: Boolean(actor) };
+    if (actor) {
+      if (ui.sel == null) o.hints = B.Pick.chessSources(moves);
+      else { o.sel = ui.sel; o.targets = B.Pick.chessTargets(moves, ui.sel); }
+    }
+    let promo = '';
+    if (ui.promo) {
+      const white = v.turn === 'w';
+      promo = `<div class="overlay"><div class="ov-card"><p class="kicker">${tr('promoteTo')}</p><div class="promo">${['q', 'r', 'b', 'n'].map((p) => `<button type="button" class="promo-btn" data-promo="${p}">${B.pieceSvg(white ? p.toUpperCase() : p)}</button>`).join('')}</div></div></div>`;
+    }
+    return `<div class="board-wrap">${B.chess(v, o)}${promo}</div>`;
+  }
+
+  function stageCheckers() {
+    const v = engine.publicView();
+    const actor = localActor();
+    const moves = actor ? engine.legalMoves() : [];
+    const o = { flip: flipped(), interactive: Boolean(actor) };
+    if (actor) {
+      if (!ui.path.length) o.hints = B.Pick.ckSources(moves);
+      else {
+        o.sel = ui.path[ui.path.length - 1];
+        o.targets = B.Pick.ckNext(moves, ui.path);
+        const m = B.Pick.ckMatches(moves, ui.path)[0];
+        if (m) o.dead = new Set(m.caps.slice(0, ui.path.length - 1));
+        o.last = ui.path.slice(0, -1);
+      }
+    }
+    return `<div class="board-wrap">${B.checkers(v, o)}</div>`;
+  }
+
+  function stageBackgammon() {
+    const v = engine.publicView();
+    const actor = localActor();
+    const moves = actor ? engine.legalMoves() : [];
+    const o = { flip: flipped(), interactive: Boolean(actor && moves.length && moves[0].type !== 'roll') };
+    if (o.interactive) {
+      if (ui.sel == null) o.sources = B.Pick.bgSources(moves);
+      else { o.sel = ui.sel; o.targets = B.Pick.bgTargets(moves, ui.sel); }
+    }
+    const roll = actor && moves[0] && moves[0].type === 'roll'
+      ? `<div class="board-cta"><button type="button" class="cta" data-act="roll">${tr('roll')}</button></div>` : '';
+    return `<div class="board-wrap wide">${B.backgammon(v, o)}${roll}</div>`;
+  }
+
+  function stageDominoes() {
+    const g = engine.state.game;
+    const v = engine.publicView();
+    const actor = localActor();
+    const lastIdx = g.last && g.last.type === 'play' ? (g.last.side === 'L' ? 0 : g.line.length - 1) : -1;
+    const line = g.line.length ? B.dominoLine(g.line, { units: 20, lastIdx }) : `<p class="empty">${tr('emptyLine')}</p>`;
+    let hand = '';
+    if (actor && !g.roundResult) {
+      const idx = engine.seatIndex(actor.id);
+      const ms = engine.legalMoves();
+      if (ui.reveal) {
+        const playable = new Set(ms.filter((m) => m.type === 'play').map((m) => m.tile));
+        const tiles = g.hands[idx].map((tl) => {
+          const k = `${tl[0]}-${tl[1]}`;
+          const cls = ui.tileSel === k ? 'sel' : playable.has(k) ? 'can' : 'no';
+          return `<button type="button" class="tile-btn" data-tile="${k}" ${playable.has(k) ? '' : 'disabled'}>${B.tile(tl[0], tl[1], { vertical: true, cls })}</button>`;
+        }).join('');
+        let sides = '';
+        if (ui.tileSel) {
+          const opts = ms.filter((m) => m.type === 'play' && m.tile === ui.tileSel);
+          sides = `<div class="row center">${opts.map((m) => `<button type="button" class="btn" data-side="${m.side}">${tr(m.side === 'L' ? 'playLeft' : 'playRight')}</button>`).join('')}</div>`;
+        }
+        hand = `<div class="hand-tray"><p class="kicker">${esc(tr('handOf', { name: actor.name }))}</p><div class="hand">${tiles}</div>${sides}
+          <div class="row center">${ms[0].type === 'draw' ? `<button type="button" class="cta" data-act="drawtile">${tr('drawTile')}</button>` : ''}${ms[0].type === 'pass' ? `<button type="button" class="cta" data-act="pass">${tr('pass')}</button>` : ''}
+          <button type="button" class="btn" data-act="hide">${tr('hideHand')}</button></div></div>`;
+      } else {
+        hand = `<div class="hand-tray"><button type="button" class="btn" data-act="reveal">${tr('showHand')}</button></div>`;
+      }
+    }
+    let round = '';
+    if (g.roundResult && engine.state.phase === 'playing') {
+      const r = g.roundResult, seats = engine.state.seats;
+      const head = r.winner != null ? tr('roundWon', { name: seats[r.winner].name, n: r.points }) : tr('roundTie');
+      round = `<div class="overlay"><div class="ov-card wide">
+        <p class="kicker">${tr(r.blocked ? 'roundBlocked' : 'roundOver')}</p><h2>${esc(head)}</h2>
+        <div class="reveal">${seats.map((s, i) => `<div class="rv"><span class="pc-name">${esc(s.name)}</span><span class="muted small">${r.totals[i]}</span><div class="rv-tiles">${r.hands[i].map((tl) => B.tile(tl[0], tl[1], { vertical: true })).join('')}</div></div>`).join('')}</div>
+        <div class="row center"><button type="button" class="cta" data-act="next">${tr('nextRound')}</button><span class="muted small" id="next-in"></span></div></div></div>`;
+    }
+    return `<div class="dom-table felt">
+      <div class="dom-top"><span class="pill subtle">${tr('round', { n: v.round })}</span><span class="pill subtle">${tr('boneyard')}: ${v.boneyard}</span><span class="pill subtle">${tr('scoreTo', { n: v.target })}</span></div>
+      <div class="dom-line">${line}</div>${hand}${round}</div>`;
   }
 
   function renderGame() {
+    const st = engine.state;
     const a = engine.activeSeat();
+    const stage = { chess: stageChess, checkers: stageCheckers, backgammon: stageBackgammon, dominoes: stageDominoes }[engine.kind]();
+    const near = flipped() ? 1 : 0; // the seat at the bottom of the board
+    const cards = engine.kind === 'dominoes' ? st.seats.map((s, i) => playerCard(s, i)).join('')
+      : [1 - near, near].map((i) => playerCard(st.seats[i], i)).join(''); // far side first, like the board
     app.innerHTML = `
-      <section class="turn">
-        <p class="kicker">${tr('round', { n: engine.state.round })}</p>
-        <h2>${esc(tr('turnOf', { name: a ? a.name : '' }))}</h2>
-        <!-- GAME: the board / main play area goes here -->
-        ${a && !a.isBot ? `<button type="button" class="cta" id="btn-end">${tr('endTurn')}</button>` : ''}
-      </section>
-      <section class="panel">
-        <h3>${tr('players')}</h3>
-        <ul class="plist">${engine.state.seats.map((s) => `<li class="${a && a.id === s.id ? 'active' : ''}">${esc(s.name)}${s.isBot ? ` <span class="muted">· ${tr('typeBot')}</span>` : ''}</li>`).join('')}</ul>
-        <button type="button" class="btn" id="btn-lobby">${tr('backToLobby')}</button>
+      <section class="table table-${engine.kind}">
+        <div class="stage">${stage}${overOverlay()}</div>
+        <aside class="side">
+          <p class="kicker">${tr(GAME_KEYS[engine.kind])}</p>
+          <h2 class="turn-h">${st.phase === 'over' ? tr('gameOver') : a ? esc(tr('turnOf', { name: a.name })) : tr('roundOver')}</h2>
+          ${statusLine()}
+          ${drawOfferBox()}
+          <div class="pcards">${cards}</div>
+          <button type="button" class="btn" data-act="lobby">${tr('backToLobby')}</button>
+        </aside>
       </section>`;
-    const end = app.querySelector('#btn-end');
-    if (end) end.onclick = () => engine.endTurn(a.id); // shared-screen play
-    app.querySelector('#btn-lobby').onclick = () => engine.backToLobby();
+    renderCountdown();
   }
 
-  function alertBox(msg) {
+  function renderCountdown() {
+    const el = document.getElementById('next-in');
+    if (el && ui.nextAt) el.textContent = tr('nextIn', { n: Math.max(0, Math.ceil((ui.nextAt - Date.now()) / 1000)) });
+  }
+
+  // ---------- Shared-screen input ----------
+  app.addEventListener('click', (e) => {
+    if (engine.state.phase === 'lobby') return;
+    window.KeepAwake.activity();
+    const actor = localActor();
+    const act = e.target.closest('[data-act]');
+    if (act) { onAct(act.dataset.act, actor); return; }
+    if (!actor) return;
+    const moves = engine.legalMoves();
+    const sqEl = e.target.closest('[data-sq]');
+    const ptEl = e.target.closest('[data-pt]');
+    const tileEl = e.target.closest('[data-tile]');
+    const sideEl = e.target.closest('[data-side]');
+    const promoEl = e.target.closest('[data-promo]');
+    if (promoEl && ui.promo) {
+      engine.act(actor.id, { from: ui.promo.from, to: ui.promo.to, promo: promoEl.dataset.promo });
+    } else if (sqEl && engine.kind === 'chess') {
+      const s = Number(sqEl.dataset.sq);
+      if (ui.sel != null && B.Pick.chessTargets(moves, ui.sel).has(s)) {
+        if (B.Pick.needsPromo(moves, ui.sel, s)) { ui.promo = { from: ui.sel, to: s }; render(); return; }
+        engine.act(actor.id, { from: ui.sel, to: s });
+        return;
+      }
+      ui.sel = B.Pick.chessSources(moves).has(s) && ui.sel !== s ? s : null;
+      render();
+    } else if (sqEl && engine.kind === 'checkers') {
+      const s = Number(sqEl.dataset.sq);
+      if (ui.path.length && B.Pick.ckNext(moves, ui.path).has(s)) {
+        ui.path.push(s);
+        const done = B.Pick.ckComplete(moves, ui.path);
+        if (done) { engine.act(actor.id, { path: done.path }); return; }
+      } else ui.path = B.Pick.ckSources(moves).has(s) && ui.path[0] !== s ? [s] : [];
+      render();
+    } else if (ptEl && engine.kind === 'backgammon') {
+      const raw = ptEl.dataset.pt;
+      const p = raw === 'bar' || raw === 'off' ? raw : Number(raw);
+      if (ui.sel != null) {
+        const tg = B.Pick.bgTargets(moves, ui.sel);
+        if (tg.has(p)) { engine.act(actor.id, { type: 'move', from: ui.sel, die: tg.get(p) }); return; }
+      }
+      ui.sel = B.Pick.bgSources(moves).has(p) && ui.sel !== p ? p : null;
+      render();
+    } else if (tileEl && engine.kind === 'dominoes') {
+      const k = tileEl.dataset.tile;
+      const opts = moves.filter((m) => m.type === 'play' && m.tile === k);
+      if (opts.length === 1) { engine.act(actor.id, opts[0]); return; }
+      ui.tileSel = opts.length ? k : null;
+      render();
+    } else if (sideEl && engine.kind === 'dominoes' && ui.tileSel) {
+      engine.act(actor.id, { type: 'play', tile: ui.tileSel, side: sideEl.dataset.side });
+    }
+  });
+
+  function onAct(cmd, actor) {
+    const [what, seatId] = cmd.split(':');
+    switch (what) {
+      case 'lobby': engine.backToLobby(); break;
+      case 'rematch': engine.rematch(); break;
+      case 'next': ui.nextAt = 0; engine.nextRound(); break;
+      case 'roll': if (actor) engine.act(actor.id, { type: 'roll' }); break;
+      case 'drawtile': if (actor) engine.act(actor.id, { type: 'draw' }); break;
+      case 'pass': if (actor) engine.act(actor.id, { type: 'pass' }); break;
+      case 'reveal': ui.reveal = true; render(); break;
+      case 'hide': ui.reveal = false; ui.tileSel = null; render(); break;
+      case 'offer': engine.offerDraw(seatId); break;
+      case 'accept': engine.answerDraw(seatId, true); break;
+      case 'decline': engine.answerDraw(seatId, false); break;
+      case 'resign':
+        if (ui.armed === cmd) engine.resign(seatId);
+        else { ui.armed = cmd; render(); setTimeout(() => { if (ui.armed === cmd) { ui.armed = null; render(); } }, 3000); }
+        break;
+      default:
+    }
+  }
+
+  function toast(msg) {
     const d = document.createElement('div');
     d.className = 'toast';
     d.textContent = msg;
@@ -175,6 +512,7 @@
 
   function render() {
     renderChrome();
+    document.body.dataset.phase = engine.state.phase;
     if (engine.state.phase === 'lobby') renderLobby();
     else renderGame();
   }
@@ -182,5 +520,5 @@
   render();
   transport.start();
   // Keep the TV awake during play; dim only when nothing important is on screen (STANDARD.md §2).
-  window.KeepAwake.start({ canDim: () => engine.state.phase === 'lobby' }); // GAME: also allow dimming on results screens
+  window.KeepAwake.start({ canDim: () => engine.state.phase !== 'playing' });
 })();

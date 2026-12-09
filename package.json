@@ -5,7 +5,7 @@
   "description": "Clássicos: a Gametable party game (main screen + phone controllers, PT/EN)",
   "scripts": {
     "start": "node server.js",
-    "test": "node tests/verify-game.js && node tests/seat-crypto.js",
+    "test": "node tests/rules.js && node tests/verify-game.js && node tests/seat-crypto.js",
     "test:fuzz": "node tests/fuzz-actions.js 30",
     "screens": "node tools/screens.js shots",
     "deploy:site": "wrangler pages deploy public --project-name classicos --branch main"

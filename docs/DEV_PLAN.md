@@ -38,3 +38,13 @@ Site: https://classicos.pages.dev · rooms `CLS-XXXXXXXX` · storage prefix `cla
 ## Decisions (owner, 2026-12-09)
 - Checkers: Brazilian rules.
 - Dominoes: draw from the boneyard, then pass (4 players: play or pass); match to 100 points.
+- Backgammon stays, but the owner's own game is **Trilha** (Nine Men's Morris): 3 squares, 9 pieces each.
+
+## M1b — four more games (second PR)
+Owner request (2026-12-09): add these after the first four games ship in PR 1.
+- **Trilha:** 3 concentric squares, 24 points, 9 pieces each. Placing phase, then moving; a mill (3 in a row) removes an opponent piece (pieces in mills are protected unless every piece is in one); at 3 pieces a player flies; under 3 pieces or no legal move loses. Draw by repetition / a long run with no mill.
+- **Batalha naval:** several board sizes (8×8, 10×10, 15×15, up to a huge 20×20+), fleets scaled to the board, 2–4 players (free-for-all: each shot targets a chosen opponent). Fleet placement is private on the phone (manual or random); shots are public. Payload secrecy: each phone sees only its own fleet.
+- **Campo minado (Minesweeper)** and **Resta 1 (peg solitaire)**, with three modes each:
+  - Solo / co-op: one board on the main screen.
+  - Race: same seed for everyone, each phone plays its own copy; the main screen shows live progress, and best result or fastest time wins.
+  - Turns: one shared board; minesweeper: hitting a mine knocks you out; Resta 1: the player left without a move loses.

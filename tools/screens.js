@@ -1,7 +1,7 @@
 // Screenshot walkthrough with REAL phones over the local Wi-Fi server (needs Playwright).
 //   node tools/screens.js [outDir]
-// Starts server.js, opens the main screen, joins two phones by their QR links, plays a turn,
-// and saves TV + phone shots at desktop and 360px, light and dark. Fails on page errors or CSP violations.
+// Starts server.js, opens the main screen, joins two phones by their QR links, starts each of the four
+// games, plays a move from a phone, and saves TV + phone shots at desktop and narrow widths, light and dark. Fails on page errors or CSP violations.
 const path = require('path');
 const fs = require('fs');
 const { spawn } = require('child_process');
@@ -24,32 +24,71 @@ const base = `http://localhost:${PORT}`;
   try {
     for (const theme of ['dark', 'light']) {
       const ctx = await b.newContext();
-      await ctx.addInitScript((t) => { try { localStorage.setItem('classicos_theme', t); } catch (_) {} }, theme);
+      await ctx.addInitScript((t) => { try { localStorage.setItem('classicos_theme', t); localStorage.setItem('classicos_game', 'chess'); } catch (_) {} }, theme);
       const tv = await ctx.newPage();
       watch(tv, 'tv');
       await tv.setViewportSize({ width: 1440, height: 900 });
-      await tv.goto(`${base}/?lang=en`);
+      await tv.goto(`${base}/?lang=${theme === 'dark' ? 'en' : 'pt'}`);
       await tv.waitForTimeout(1500);
+      await tv.click('[data-type="p2:player"]');
       const links = await tv.$$eval('.small-link', (as) => as.map((a) => a.href.replace(/^http:\/\/[^/]+/, '')));
       const phones = [];
       for (const l of links.slice(0, 2)) {
         const ph = await ctx.newPage();
         watch(ph, 'phone');
-        await ph.setViewportSize({ width: 390, height: 780 });
+        await ph.setViewportSize({ width: 390, height: 844 });
         await ph.goto(base + l);
         phones.push(ph);
       }
       await tv.waitForTimeout(2500);
       await tv.screenshot({ path: `${OUT}/tv-lobby-${theme}.png` });
-      await tv.setViewportSize({ width: 360, height: 780 });
-      await tv.screenshot({ path: `${OUT}/tv-lobby-360-${theme}.png`, fullPage: true });
+      for (const w of [360, 768]) {
+        await tv.setViewportSize({ width: w, height: 800 });
+        await tv.screenshot({ path: `${OUT}/tv-lobby-${w}-${theme}.png`, fullPage: true });
+        if (await tv.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) problems.push(`${theme}: lobby scrolls sideways at ${w}px`);
+      }
       await tv.setViewportSize({ width: 1440, height: 900 });
-      await tv.click('#btn-start');
-      await tv.waitForTimeout(1500);
-      await tv.screenshot({ path: `${OUT}/tv-game-${theme}.png` });
-      for (let i = 0; i < phones.length; i++) await phones[i].screenshot({ path: `${OUT}/phone-${i + 1}-${theme}.png`, fullPage: true });
-      const sideways = await tv.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
-      if (sideways) problems.push(`${theme}: horizontal scroll on the main screen`);
+      for (const game of ['chess', 'checkers', 'dominoes', 'backgammon']) {
+        await tv.click(`[data-game="${game}"]`);
+        await tv.click('#btn-start');
+        await tv.waitForTimeout(1200);
+        // One real move from the phone that is to act (tap a highlighted piece, then a target).
+        for (const ph of phones) {
+          if (game === 'backgammon') {
+            const src = await ph.$('.bg-board .man.can');
+            if (!src) continue;
+            const pt = await ph.evaluate(() => { const g = document.querySelector('.bg-board .man.can'); const c = g.querySelector('circle'); const r = c.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+            await ph.mouse.click(pt.x, pt.y);
+            await ph.waitForTimeout(300);
+          } else if (game === 'dominoes') {
+            const tile = await ph.$('.tile-btn:not([disabled])');
+            if (!tile) continue;
+            await ph.screenshot({ path: `${OUT}/phone-${game}-hand-${theme}.png`, fullPage: true });
+            await tile.click();
+          } else {
+            const src = await ph.$('.sq.hint');
+            if (!src) continue;
+            await src.click();
+            await ph.waitForTimeout(200);
+            await ph.screenshot({ path: `${OUT}/phone-${game}-select-${theme}.png`, fullPage: true });
+            const tgt = await ph.$('.sq.tgt');
+            if (tgt) await tgt.click();
+          }
+        }
+        await tv.waitForTimeout(1200);
+        await tv.screenshot({ path: `${OUT}/tv-${game}-${theme}.png` });
+        for (let i = 0; i < phones.length; i++) await phones[i].screenshot({ path: `${OUT}/phone-${i + 1}-${game}-${theme}.png`, fullPage: true });
+        for (const w of [360, 430]) {
+          await tv.setViewportSize({ width: w, height: 800 });
+          if (await tv.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) problems.push(`${theme}: ${game} scrolls sideways at ${w}px`);
+        }
+        await tv.setViewportSize({ width: 360, height: 800 });
+        await tv.screenshot({ path: `${OUT}/tv-${game}-360-${theme}.png`, fullPage: true });
+        await tv.setViewportSize({ width: 1440, height: 900 });
+        for (const ph of phones) if (await ph.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) problems.push(`${theme}: phone ${game} scrolls sideways`);
+        await tv.click('.side [data-act="lobby"]');
+        await tv.waitForTimeout(400);
+      }
       await ctx.close();
     }
   } finally {

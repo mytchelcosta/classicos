@@ -29,6 +29,8 @@ function sniff(url, ms) {
   tv.on('pageerror', (e) => errors.push('tv ' + e.message));
   await tv.goto(base + '/?lang=en');
   await tv.waitForTimeout(1500);
+  await tv.click('[data-type="p2:player"]'); // seat 2 starts as a bot
+  await tv.waitForTimeout(300);
 
   const urls = await tv.$$eval('.small-link', (as) => as.map((a) => a.href));
   assert(urls.length >= 2, 'need two human seats in the lobby');

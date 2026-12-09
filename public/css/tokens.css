@@ -1,21 +1,27 @@
-/* Design tokens (STANDARD.md §2). THEME: replace these colours and fonts with the game's own. */
+/* Design tokens (STANDARD.md §2): a classic, quiet palette. Walnut and brass in the dark, parchment in the light. */
 :root {
-  --font-display: 'Bricolage Grotesque', 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-display: 'Playfair Display', Georgia, 'Times New Roman', serif;
   --font-body: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --r: 16px;
   --tap: 44px;
+  --red: #c2463c;
 }
 :root[data-theme='dark'] {
-  --bg: #14161b; --surface: #1d2027; --surface-2: #262a33; --ink: #f2f0ea; --ink-2: #b9b5aa; --ink-3: #85817a;
-  --line: rgba(255, 255, 255, .09); --brand: #c9a15a; --brand-ink: #1a1408; --ok: #4fb37a; color-scheme: dark;
+  --bg: #121110; --surface: #1b1916; --surface-2: #25221d; --ink: #f3eee4; --ink-2: #bdb4a3; --ink-3: #8a8274;
+  --line: rgba(255, 240, 210, .09); --brand: #c9a15a; --brand-2: #e3c483; --brand-ink: #1a1408; --ok: #5fae7c; color-scheme: dark;
+  --page: radial-gradient(1200px 600px at 50% -10%, #2a241c 0%, rgba(18,17,16,0) 70%), #121110;
 }
 :root[data-theme='light'] {
-  --bg: #f4f1ea; --surface: #ffffff; --surface-2: #f6f3ee; --ink: #1c1a17; --ink-2: #5b574f; --ink-3: #8b867c;
-  --line: rgba(28, 26, 23, .1); --brand: #9c7425; --brand-ink: #ffffff; --ok: #2f8a57; color-scheme: light;
+  --bg: #f3efe6; --surface: #fffdf8; --surface-2: #f1eadc; --ink: #1f1b16; --ink-2: #5d564b; --ink-3: #8d8578;
+  --line: rgba(60, 45, 20, .13); --brand: #8a6420; --brand-2: #a77d33; --brand-ink: #ffffff; --ok: #2f8a57; color-scheme: light;
+  --page: radial-gradient(1200px 600px at 50% -10%, #fffaf0 0%, rgba(243,239,230,0) 70%), #f3efe6;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-body); -webkit-font-smoothing: antialiased; }
-h1, h2, h3 { font-family: var(--font-display); margin: 0; letter-spacing: -.02em; }
+html { background: var(--bg); }
+body { background: var(--page); min-height: 100vh; }
+html, body { margin: 0; color: var(--ink); font-family: var(--font-body); -webkit-font-smoothing: antialiased; }
+.score, .end b, .scores b { font-family: var(--font-body) !important; font-weight: 800; }
+h1, h2, h3 { font-family: var(--font-display); font-weight: 700; margin: 0; letter-spacing: -.01em; }
 button { font: inherit; cursor: pointer; }
 .muted { color: var(--ink-2); }
 .small { font-size: .82rem; }
@@ -23,7 +29,10 @@ button { font: inherit; cursor: pointer; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .btn { min-height: var(--tap); padding: 0 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); font-weight: 700; }
 .btn:disabled { opacity: .45; cursor: default; }
-.cta { min-height: 52px; padding: 0 26px; border: 0; border-radius: 14px; background: var(--brand); color: var(--brand-ink); font-weight: 800; font-size: 1.05rem; box-shadow: 0 4px 0 rgba(0,0,0,.25); }
+.cta { min-height: 52px; padding: 0 26px; border: 0; border-radius: 12px; background: linear-gradient(180deg, var(--brand-2), var(--brand)); color: var(--brand-ink); font-weight: 800; font-size: 1.05rem; letter-spacing: .02em; box-shadow: 0 2px 0 rgba(0,0,0,.25), inset 0 1px 0 rgba(255,255,255,.35); }
+.cta:disabled { opacity: .5; cursor: default; }
+.btn.danger { color: var(--red); }
+.btn.armed { background: var(--red); color: #fff; border-color: var(--red); }
 .seg { display: inline-flex; padding: 3px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); }
 .seg button { min-height: 38px; min-width: 44px; padding: 0 12px; border: 0; border-radius: 9px; background: transparent; color: var(--ink-2); font-weight: 700; }
 .seg button.active { background: var(--surface); color: var(--ink); box-shadow: 0 1px 4px rgba(0,0,0,.25); }

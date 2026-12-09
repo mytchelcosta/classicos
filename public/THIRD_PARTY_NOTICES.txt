@@ -11,8 +11,9 @@ QR Code Generator for JavaScript (vendor/qrcode.js)
 TweetNaCl.js 1.0.3 (vendor/nacl-fast.min.js)
   Public domain (The Unlicense) — https://github.com/dchest/tweetnacl-js
 
-Bricolage Grotesque (fonts/bricolage-grotesque-*.woff2)
-  Copyright 2022 The Bricolage Grotesque Project Authors — SIL Open Font License 1.1
+Playfair Display (fonts/playfair-display-*.woff2)
+  Copyright 2017 The Playfair Display Project Authors — SIL Open Font License 1.1
+  Packaged by Fontsource 5.3.1.
 
 Plus Jakarta Sans (fonts/plus-jakarta-sans-*.woff2)
   Copyright 2020 The Plus Jakarta Sans Project Authors — SIL Open Font License 1.1
@@ -21,4 +22,4 @@ Plus Jakarta Sans (fonts/plus-jakarta-sans-*.woff2)
 assets/media/keepawake.mp4: a 2 s black 16x16 clip generated for this project (no third-party content).
 
 MIT License text: see https://opensource.org/license/mit
-(Add the game's own fonts, art and logo fonts here.)
+Chess pieces, boards, dominoes, dice and textures: drawn in SVG/CSS for this project (no third-party art).
