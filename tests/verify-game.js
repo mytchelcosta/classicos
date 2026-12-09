@@ -29,34 +29,75 @@ async function main() {
   const e = new sb.GameEngine({ random: () => 0.42 });
   assert.strictEqual(e.state.seats.length, 2);
   assert.strictEqual(e.removeSeat('p1'), false, 'cannot go below 2 seats');
+  assert.strictEqual(e.addSeat(false), false, 'chess is 2 seats');
+  assert.strictEqual(e.setGame('dominoes'), true);
   for (let i = 0; i < 10; i++) e.addSeat(i % 2 === 1);
-  assert.strictEqual(e.state.seats.length, sb.GAME_LIMITS.MAX_SEATS, 'seat cap');
-  assert.strictEqual(e.renameSeat('p1', '  <b>Ana</b>   Maria ' + 'x'.repeat(40)).toString(), 'true');
+  assert.strictEqual(e.state.seats.length, 4, 'dominoes: up to 4 seats');
+  assert.strictEqual(e.setGame('nope'), false);
+  assert.strictEqual(e.renameSeat('p1', '  <b>Ana</b>   Maria ' + 'x'.repeat(40)), true);
   assert(e.getSeat('p1').name.length <= sb.GAME_LIMITS.NAME_MAX, 'names are trimmed to NAME_MAX');
+  const four = new sb.GameEngine();
+  four.setGame('dominoes'); four.addSeat(true); four.addSeat(true);
+  four.setGame('backgammon');
+  assert.strictEqual(four.state.seats.length, 2, 'switching to a 2-player game trims seats');
   console.log('✔ lobby rules');
 
-  // 3. Turn loop
-  assert.strictEqual(e.startGame(), true);
-  const first = e.activeSeat();
-  assert(first, 'someone starts');
-  const other = e.state.seats.find((s) => s.id !== first.id);
-  assert.strictEqual(e.handleSeatAction(other.id, { type: 'END_TURN' }), false, 'out-of-turn END_TURN ignored');
-  assert.strictEqual(e.activeSeat().id, first.id);
-  assert.strictEqual(e.endTurn(first.id), true);
-  assert.notStrictEqual(e.activeSeat().id, first.id, 'turn advances');
-  assert.strictEqual(e.handleSeatAction(other.id, { type: 'SET_NAME', name: 'Hacker' }), false, 'no renames mid-game');
-  console.log('✔ turn loop and actor gating');
+  // 3. Turn loop (chess): actor gating, legal moves only, no renames mid-game, draw offers, resign
+  const c = new sb.GameEngine();
+  c.setSeatType('p2', false);
+  assert.strictEqual(c.startGame(), true);
+  assert.strictEqual(c.activeSeat().id, 'p1', 'seat 1 plays white');
+  assert.strictEqual(c.handleSeatAction('p2', { type: 'MOVE', move: { from: 52, to: 36 } }), false, 'out-of-turn move ignored');
+  assert.strictEqual(c.handleSeatAction('p1', { type: 'MOVE', move: { from: 12, to: 36 } }), false, 'illegal move ignored');
+  assert.strictEqual(c.handleSeatAction('p1', { type: 'MOVE', move: { from: 12, to: 28 } }), true, 'e2-e4');
+  assert.strictEqual(c.activeSeat().id, 'p2', 'turn advances');
+  assert.strictEqual(c.handleSeatAction('p2', { type: 'SET_NAME', name: 'Hacker' }), false, 'no renames mid-game');
+  assert.strictEqual(c.handleSeatAction('p2', { type: 'ROLL' }), false, 'no dice in chess');
+  assert.strictEqual(c.handleSeatAction('p1', { type: 'OFFER_DRAW' }), true);
+  assert.strictEqual(c.handleSeatAction('p1', { type: 'ANSWER_DRAW', accept: true }), false, 'cannot accept your own offer');
+  assert.strictEqual(c.handleSeatAction('p2', { type: 'ANSWER_DRAW', accept: false }), true);
+  assert.strictEqual(c.state.drawOffer, null);
+  assert.strictEqual(c.handleSeatAction('p2', { type: 'RESIGN' }), true);
+  assert.strictEqual(c.state.phase, 'over'); assert.strictEqual(c.state.result.winner, 0);
+  assert.strictEqual(c.rematch(), true);
+  assert.strictEqual(c.state.seats[0].id, 'p2', 'rematch swaps colours');
+  // Every game runs bot vs bot to a result.
+  for (const kind of sb.GAME_LIMITS.GAMES) {
+    const b = new sb.GameEngine();
+    b.setGame(kind); b.setSeatType('p1', true);
+    b.startGame();
+    let n = 0;
+    while (b.state.phase === 'playing' && n++ < 4000) if (!b.stepBot()) b.nextRound();
+    assert.strictEqual(b.state.phase, 'over', `${kind} bot game finishes`);
+  }
+  console.log('✔ turn loop, actor gating, draw offers, resign, rematch, bot games finish');
 
-  // 4. Payload secrecy: each phone sees only its own secret
-  const secrets = Object.values(e.state.secrets);
-  assert.strictEqual(new Set(secrets).size, secrets.length, 'secrets are distinct');
-  for (const s of e.state.seats) {
-    const p = JSON.stringify(e.buildSeatPayload(s.id));
-    for (const o of e.state.seats) {
-      if (o.id === s.id) continue;
-      assert(!p.includes(`"${e.state.secrets[o.id]}"`), `${s.id}'s payload leaks ${o.id}'s secret`);
+  // 4. Payload secrecy: each phone sees only its own domino hand
+  const d = new sb.GameEngine();
+  d.setGame('dominoes'); d.addSeat(false); d.addSeat(false); d.setSeatType('p2', false);
+  d.startGame();
+  for (let step = 0; step < 12; step++) {
+    for (const s of d.state.seats) {
+      const payload = d.buildSeatPayload(s.id);
+      const p = JSON.stringify(payload);
+      const mine = d.seatIndex(s.id);
+      assert.strictEqual(JSON.stringify(payload.hand), JSON.stringify(d.state.game.hands[mine]), 'own hand sent');
+      assert(!p.includes('"hands"'), 'never send the hands array');
+      d.state.game.hands.forEach((h, i) => {
+        if (i === mine) return;
+        for (const t of h) assert(!p.includes(`[${t[0]},${t[1]}]`) && !p.includes(`"${t[0]}-${t[1]}"`), `${s.id} sees a tile of seat ${i}`);
+      });
+      assert(/"boneyard":\d+/.test(p), 'boneyard is a count');
     }
-    assert(!p.includes('"secrets"'), 'never send the secrets map');
+    const a = d.activeSeat();
+    if (!a) break;
+    d.act(a.id, sb.ClassicRules.Dominoes.bot(d.state.game));
+  }
+  for (const kind of ['chess', 'checkers', 'backgammon']) {
+    const x = new sb.GameEngine(); x.setGame(kind); x.startGame();
+    const p = x.buildSeatPayload('p1');
+    assert.strictEqual(p.hand, null);
+    assert(JSON.stringify(p).length < 16000, 'payload stays small');
   }
   console.log('✔ payload secrecy');
 
