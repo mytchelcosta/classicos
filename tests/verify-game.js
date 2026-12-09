@@ -28,7 +28,11 @@ async function main() {
   // 2. Lobby rules
   const e = new sb.GameEngine({ random: () => 0.42 });
   assert.strictEqual(e.state.seats.length, 2);
-  assert.strictEqual(e.removeSeat('p1'), false, 'cannot go below 2 seats');
+  assert.strictEqual(e.state.seats[1].isBot, true, 'seat 2 starts as a bot');
+  assert.strictEqual(e.removeSeat('p2'), false, 'a needed bot seat stays');
+  assert.strictEqual(e.removeSeat('p1'), true, 'removing a needed person makes it a bot');
+  assert.strictEqual(e.state.seats.length, 2); assert(e.state.seats[0].isBot);
+  e.setSeatType('p1', false);
   assert.strictEqual(e.addSeat(false), false, 'chess is 2 seats');
   assert.strictEqual(e.setGame('dominoes'), true);
   for (let i = 0; i < 10; i++) e.addSeat(i % 2 === 1);

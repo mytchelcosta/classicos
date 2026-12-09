@@ -1382,7 +1382,12 @@
 
     removeSeat(seatId) {
       const [min] = SEATS[this.kind];
-      if (this.state.phase !== 'lobby' || this.state.seats.length <= min) return false;
+      if (this.state.phase !== 'lobby') return false;
+      if (this.state.seats.length <= min) {
+        // The game needs this seat: a removed person is replaced by a bot (you vs the computer).
+        const s = this.getSeat(seatId);
+        return s && !s.isBot ? this.setSeatType(seatId, true) : false;
+      }
       const before = this.state.seats.length;
       this.state.seats = this.state.seats.filter((s) => s.id !== seatId);
       this.fitMode();

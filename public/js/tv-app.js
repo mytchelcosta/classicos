@@ -149,9 +149,18 @@
             <button type="button" class="${s.isBot ? '' : 'active'}" data-type="${s.id}:player">${tr('typePlayer')}</button>
             <button type="button" class="${s.isBot ? 'active' : ''}" data-type="${s.id}:bot">${tr('typeBot')}</button>
           </div>
-          ${engine.state.seats.length > min ? `<button type="button" class="icon-x" data-remove="${s.id}" aria-label="${tr('remove')}">✕</button>` : ''}
+          ${engine.state.seats.length > min || !s.isBot ? `<button type="button" class="icon-x" data-remove="${s.id}" aria-label="${tr('remove')}">✕</button>` : ''}
         </div>
       </article>`;
+  }
+
+  // What kind of table this is, from the seats: solo, you vs the computer, people only, or a bot demo.
+  function setupLabel() {
+    const seats = engine.state.seats, people = seats.filter((s) => !s.isBot).length, bots = seats.length - people;
+    if (!people) return tr('setupBots');
+    if (people === 1 && !bots) return tr('setupSolo');
+    if (people === 1) return tr(bots === 1 ? 'setupVsBot' : 'setupVsBots', { n: bots });
+    return bots ? tr('setupMixed', { n: people, b: bots }) : tr('setupPeople', { n: people });
   }
 
   function renderLobby() {
@@ -184,6 +193,7 @@
         <section class="panel">
           <div class="panel-head">
             <h3>${tr('players')} <span class="muted small">${min === max ? tr('seats2') : tr('seatsHint', { min, max })}</span></h3>
+            <p class="setup-label">${setupLabel()}</p>
             <div class="row">
               ${n < max ? `<button type="button" class="btn" id="btn-add-player">${tr('addPlayer')}</button>
               <button type="button" class="btn" id="btn-add-bot">${tr('addBot')}</button>` : ''}
@@ -486,7 +496,7 @@
     const v = engine.publicView();
     const actor = localActor();
     const lastIdx = g.last && g.last.type === 'play' ? (g.last.side === 'L' ? 0 : g.line.length - 1) : -1;
-    const line = g.line.length ? B.dominoLine(g.line, { units: 20, lastIdx }) : `<p class="empty">${tr('emptyLine')}</p>`;
+    const line = g.line.length ? B.dominoLine(g.line, { units: window.innerWidth < 600 ? 12 : 20, lastIdx }) : `<p class="empty">${tr('emptyLine')}</p>`;
     let hand = '';
     if (actor && !g.roundResult) {
       const idx = engine.seatIndex(actor.id);

@@ -168,3 +168,17 @@ html.ka-dim body::after { content: ''; position: fixed; inset: 0; background: rg
 .art-resta1 .r1-board { width: 66px; box-shadow: none; }
 .board-wrap.minas, .board-wrap.resta1 { display: grid; gap: 12px; }
 .seas .mfield .mc { font-size: clamp(8px, 1.2vmin, 14px); }
+
+.setup-label { flex: 1 1 100%; order: 3; margin: 0; font-weight: 700; color: var(--brand); }
+@media (max-width: 900px) {
+  .dom-table { min-height: 0; }
+  .dom-line { min-height: 180px; }
+}
+@media (max-width: 600px) {
+  .seas { grid-template-columns: 1fr; }
+  .seas-3 .sea-box, .seas-4 .sea-box { max-width: none; }
+  /* In a game, keep the header to one row: the hub and licence links stay in the lobby. */
+  body[data-phase='playing'] #lnk-more, body[data-phase='playing'] #lnk-notices,
+  body[data-phase='over'] #lnk-more, body[data-phase='over'] #lnk-notices { display: none; }
+  body[data-phase='playing'] .toolbar, body[data-phase='over'] .toolbar { justify-content: flex-end; gap: 4px; }
+}
