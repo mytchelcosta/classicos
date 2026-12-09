@@ -36,7 +36,7 @@ const base = `http://localhost:${PORT}`;
       for (const l of links.slice(0, 2)) {
         const ph = await ctx.newPage();
         watch(ph, 'phone');
-        await ph.setViewportSize({ width: 390, height: 844 });
+        await ph.setViewportSize({ width: 360, height: 780 });
         await ph.goto(base + l);
         phones.push(ph);
       }

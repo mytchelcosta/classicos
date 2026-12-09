@@ -43,3 +43,4 @@ button { font: inherit; cursor: pointer; }
   filter: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+.seg button:disabled { opacity: .4; cursor: default; }

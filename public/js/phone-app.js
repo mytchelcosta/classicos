@@ -172,7 +172,7 @@
     if (v.phase === 'setup') {
       const ready = v.ready[me];
       if (ui.ship == null) { const free = myShips.findIndex((x) => !x); ui.ship = free >= 0 ? free : null; }
-      const chips = v.fleet.map((len, i) => `<button type="button" class="btn ship-chip ${ui.ship === i ? 'on' : ''} ${myShips[i] ? 'done' : ''}" data-ship="${i}" ${ready ? 'disabled' : ''}>${'▮'.repeat(len)}</button>`).join('');
+      const chips = v.fleet.map((len, i) => `<button type="button" class="btn ship-chip ${ui.ship === i ? 'on' : ''} ${myShips[i] ? 'done' : ''}" data-ship="${i}" ${ready ? 'disabled' : ''}>${B.shipIcon(len)}</button>`).join('');
       const all = myShips.every(Boolean);
       return `${B.navalGrid(n, { ships: myShips, interactive: !ready })}
         ${ready ? '' : `<div class="ship-chips">${chips}</div>

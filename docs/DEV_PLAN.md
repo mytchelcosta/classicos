@@ -26,6 +26,52 @@ Site: https://classicos.pages.dev · rooms `CLS-XXXXXXXX` · storage prefix `cla
 7. **Tests:** per-game rules units (chess perft depths 1–3 on start + Kiwipete + EP/promo positions; checkers capture/max-capture/flying-king cases; domino blocking/scoring; backgammon bar/bear-off/forced-die cases), fuzz extended to every phone action in every game, domino hand secrecy, existing seat-key / keep-awake / overflow / screenshot checks.
 8. `docs/INSTRUCTIONS.md` rules in PT + EN.
 
+## M1c — motion and sound (next)
+Owner request (2026-12-09): plan animations and sounds for every game.
+
+**Ground rules**
+- **Sounds:** synthesised in `js/sound.js` with Web Audio (short envelopes, filtered noise, a few sine/triangle partials), so there are no audio files and no third-party assets. They play on the main screen only; phones get a short vibration (`navigator.vibrate`) on their own turn and on events that concern them.
+- **Volume control:** the lobby gets Sound on / off plus a volume level, saved per device (`classicos_sound`). The main screen's top bar gets a mute toggle, like the Full / Lite toggle. Audio unlocks on the first tap (browser autoplay rules).
+- **Motion:** CSS transforms and opacity only (no filters), 150–350 ms. Engine state stays the source of truth: the UI animates from the previous view to the new one with a small diff (moved piece, captured piece, placed tile), never the other way round.
+- **Reduced motion and Lite mode:** `prefers-reduced-motion` turns movement off and keeps fades; Lite mode keeps only the move highlight and the sounds. Bots stay at about 1 move per second so animations never queue up.
+
+**Per game: animation / sound**
+- **Chess:**
+  - Animation: the piece slides from square to square, and a captured piece fades out. Check pulses on the king's square.
+  - Sound: wooden "tock" on a move, a heavier knock on a capture, a soft bell on check, a low chord on mate.
+- **Checkers:**
+  - Animation: the piece hops landing by landing along the capture path, and captured pieces lift and fade at the end. Crowning flips the piece with a gold glint.
+  - Sound: a stone click per hop, a rattle for captured pieces, a chime on crowning.
+- **Trilha:**
+  - Animation: placed pieces drop in with a small bounce, and moves slide along the line. A mill draws a gold line through the three points; the removed piece shrinks away.
+  - Sound: a wood tap on place or move, a rising three-note figure on a mill, a thud on a removal.
+- **Dominoes:**
+  - Animation: the tile slides from its player's side to its end of the line, and doubles rotate crosswise. A draw flips a tile from the boneyard; the round reveal turns the hands face up one by one.
+  - Sound: a bone clack on a play, a shuffle on the deal, a soft click on a draw, a knock-knock on a pass (the bar tradition), a fanfare on a domino or blocked round.
+- **Backgammon:**
+  - Animation: the dice tumble (rotate plus scale) before settling, and checkers slide point to point. A hit sends the checker to the bar in an arc; bearing off slides it into the tray.
+  - Sound: dice rattle and land, a checker clack, a sharper hit, a tray drop on bearing off, a flourish on a gammon.
+- **Naval battle:**
+  - Animation: the shot marker drops onto the square. A miss throws a splash ring; a hit flares orange, and a sunk ship's cells darken in sequence. During setup, ships snap into place on the phone.
+  - Sound: a whistle and splash on a miss, a boom on a hit, a long rumble when a ship sinks, a horn when a fleet is out.
+- **Minefield:**
+  - Animation: a flood-fill opens squares in a ripple from the tapped square, and flags pop in. A mine flashes, then the rest are revealed in a wave.
+  - Sound: a soft dig per opening (pitch rises with the ripple size), a flag snap, an explosion on a mine, a chime on a clear.
+- **Peg solitaire:**
+  - Animation: the peg arcs over its neighbour, and the jumped peg sinks into the board. A solved board glows, with extra shine if the last peg is in the centre.
+  - Sound: a marble click on landing, a pop for the removed peg, an ascending arpeggio when solved.
+
+**Shared moments**
+- Game start: a short shuffle or "set up the board" sweep.
+- Your turn: a gentle tone on the main screen and a 40 ms vibration on your phone.
+- Win, draw and loss each get their own cadence; the result sheet slides up.
+- Menus: quiet UI ticks on taps (off when sound is off).
+
+**Tests**
+- A `sound.js` unit test checks that every event name maps to a recipe and that muting makes it play nothing.
+- The screenshot harness runs with sound muted and reduced motion on, so shots stay stable.
+- The fuzz test is unchanged: animations are UI-only.
+
 ## M2 — depth
 - Backgammon doubling cube; match play (to N points) for backgammon and checkers.
 - Chess: clock options, PGN export, difficulty levels for bots.

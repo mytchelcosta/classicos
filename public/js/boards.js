@@ -244,31 +244,65 @@
   // ---------- Batalha naval ----------
   // A sea grid. o: { shots: string, ships: [[cells]] (own, afloat or not), sunk: [[cells]], last: cell,
   //   target: seat index for data attrs, interactive, win: { x, y, w } window, preview: Set (placement), bad }
+  // Illustrated warships, drawn top-down with the bow to the right, in a (len*100) x 100 box.
+  function turret(x, y, big) {
+    const r = big ? 15 : 11, bl = big ? 34 : 24;
+    return `<rect class="sh-gun" x="${x}" y="${y - (big ? 9 : 6)}" width="${bl}" height="${big ? 5 : 4}" rx="2"/><rect class="sh-gun" x="${x}" y="${y + (big ? 4 : 2)}" width="${bl}" height="${big ? 5 : 4}" rx="2"/><circle class="sh-tur" cx="${x}" cy="${y}" r="${r}"/><circle class="sh-dot" cx="${x - 3}" cy="${y - 3}" r="${r / 3}"/>`;
+  }
+  function shipArt(len) {
+    const L = len * 100;
+    const hull = len === 5
+      ? `M14 22 L${L - 70} 18 C${L - 30} 20 ${L - 8} 38 ${L - 6} 50 C${L - 8} 62 ${L - 30} 80 ${L - 70} 82 L14 78 C8 70 8 30 14 22Z`
+      : `M12 50 C12 30 34 20 70 18 L${L - 80} 18 C${L - 34} 20 ${L - 8} 38 ${L - 4} 50 C${L - 8} 62 ${L - 34} 80 ${L - 80} 82 L70 82 C34 80 12 70 12 50Z`;
+    let deck = '';
+    if (len === 2) deck = `<rect class="sh-sup" x="70" y="36" width="54" height="28" rx="6"/><circle class="sh-tur" cx="150" cy="50" r="8"/><rect class="sh-gun" x="150" y="47" width="20" height="5" rx="2"/>`;
+    else if (len === 3) deck = turret(222, 50) + `<rect class="sh-sup" x="118" y="32" width="66" height="36" rx="8"/><ellipse class="sh-fun" cx="100" cy="50" rx="13" ry="10"/>` + turret(62, 50);
+    else if (len === 4) deck = turret(320, 50, 1) + turret(270, 50, 1) + `<rect class="sh-sup" x="160" y="28" width="80" height="44" rx="10"/><rect class="sh-sup2" x="178" y="38" width="40" height="24" rx="6"/><ellipse class="sh-fun" cx="140" cy="50" rx="16" ry="12"/>` + turret(96, 50, 1);
+    else if (len === 5) deck = `<rect class="sh-deck" x="24" y="26" width="${L - 110}" height="48" rx="6"/><path class="sh-line" d="M40 50H${L - 100}"/><path class="sh-line thin" d="M60 34L${L - 140} 66"/><rect class="sh-sup" x="250" y="74" width="80" height="12" rx="4"/>`
+      + [120, 210, 300].map((x) => `<path class="sh-plane" d="M${x} 42l14 8-14 8 3-8z M${x + 2} 50h-12"/>`).join('');
+    else deck = turret(L - 100, 50, 1) + turret(L - 150, 50, 1) + `<rect class="sh-sup" x="${L / 2 - 60}" y="28" width="110" height="44" rx="10"/><ellipse class="sh-fun" cx="${L / 2 - 80}" cy="50" rx="16" ry="12"/><ellipse class="sh-fun" cx="${L / 2 - 112}" cy="50" rx="14" ry="11"/>` + turret(140, 50, 1) + turret(90, 50, 1);
+    const wake = `<path class="sh-wake" d="M18 38 C-10 36 -30 28 -46 24 M18 62 C-10 64 -30 72 -46 76"/><ellipse class="sh-foam" cx="${L - 8}" cy="50" rx="10" ry="26"/>`;
+    return `${wake}<path class="sh-hull" d="${hull}"/><path class="sh-rim" d="${hull}"/>${deck}`;
+  }
+  function shipIcon(len) { return `<svg class="shipart icon" viewBox="-50 0 ${len * 100 + 50} 100" aria-hidden="true">${shipArt(len)}</svg>`; }
+  // A ship laid over the grid. cells: indexes, n: board size, win: visible window.
+  function shipSprite(cells, n, x0, y0, w, cls) {
+    const r0 = Math.floor(cells[0] / n), c0 = cells[0] % n, len = cells.length;
+    const vertical = len > 1 && cells[1] - cells[0] === n;
+    const left = ((c0 - x0) / w) * 100, top = ((r0 - y0) / w) * 100;
+    const L = len * 100;
+    const box = vertical ? `viewBox="0 0 100 ${L}" style="left:${left}%;top:${top}%;width:${100 / w}%;height:${(len * 100) / w}%"`
+      : `viewBox="0 0 ${L} 100" style="left:${left}%;top:${top}%;width:${(len * 100) / w}%;height:${100 / w}%"`;
+    return `<svg class="shipart ${cls}" ${box} preserveAspectRatio="none" aria-hidden="true"><g${vertical ? ` transform="translate(100 0) rotate(90)"` : ''}>${shipArt(len)}</g></svg>`;
+  }
+  // A sea grid over a painted ocean. o: { shots, ships: [[cells]] (own), sunk: [[cells]], last, target, interactive, win }
   function navalGrid(n, o) {
     o = o || {};
     const shots = o.shots || '.'.repeat(n * n);
-    const ship = new Map(), sunk = new Set();
-    (o.ships || []).forEach((cells, i) => cells && cells.forEach((c, k) => ship.set(c, { i, k, len: cells.length, h: cells.length > 1 && cells[1] - cells[0] === 1 })));
-    (o.sunk || []).forEach((cells) => cells.forEach((c) => sunk.add(c)));
     const w = o.win ? o.win.w : n, x0 = o.win ? o.win.x : 0, y0 = o.win ? o.win.y : 0;
-    let html = '';
+    let cells = '', fx = '';
     for (let r = y0; r < y0 + w; r++) {
       for (let c = x0; c < x0 + w; c++) {
         const i = r * n + c, s = shots[i];
         const cls = ['nc'];
-        if (ship.has(i)) cls.push('ship');
-        if (sunk.has(i)) cls.push('sunk');
-        if (s === 'o') cls.push('miss');
-        if (s === 'x') cls.push('hit');
         if (o.last === i) cls.push('last');
-        if (o.preview && o.preview.has(i)) cls.push(o.bad ? 'pv bad' : 'pv');
         const open = s === '.' && o.interactive;
         if (open) cls.push('open');
         const attr = o.interactive ? ` data-cell="${i}"${o.target != null ? ` data-target="${o.target}"` : ''}` : '';
-        html += `<${o.interactive ? 'button type="button"' : 'div'} class="${cls.join(' ')}"${attr}></${o.interactive ? 'button' : 'div'}>`;
+        cells += `<${o.interactive ? 'button type="button"' : 'div'} class="${cls.join(' ')}"${attr}></${o.interactive ? 'button' : 'div'}>`;
+        if (s === 'o' || s === 'x') {
+          const pos = `style="left:${((c - x0) / w) * 100}%;top:${((r - y0) / w) * 100}%;width:${100 / w}%;height:${100 / w}%"`;
+          fx += s === 'o'
+            ? `<svg class="mark splash" ${pos} viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="30"/><circle cx="50" cy="50" r="17"/><circle class="drop" cx="50" cy="50" r="6"/></svg>`
+            : `<svg class="mark fire" ${pos} viewBox="0 0 100 100" aria-hidden="true"><circle class="smoke" cx="58" cy="38" r="24"/><path class="flame" d="M50 86c-18 0-26-14-20-30 3 8 8 10 10 8-4-14 4-28 16-36-2 10 4 16 10 22 6 6 8 12 6 20-2 10-10 16-22 16z"/><path class="core" d="M50 82c-8 0-12-7-9-14 4 4 7 3 8 0 3 4 8 6 8 10s-3 4-7 4z"/></svg>`;
+        }
       }
     }
-    return `<div class="sea${o.interactive ? ' live' : ''}" style="--n:${w}">${html}</div>`;
+    const inWin = (cs) => cs.some((c) => { const r = Math.floor(c / n), cc = c % n; return r >= y0 && r < y0 + w && cc >= x0 && cc < x0 + w; });
+    const sunk = (o.sunk || []).filter(inWin).map((cs) => shipSprite(cs, n, x0, y0, w, 'wreck')).join('');
+    const sunkKeys = new Set((o.sunk || []).map((cs) => cs.join(',')));
+    const own = (o.ships || []).filter((cs) => cs && inWin(cs) && !sunkKeys.has(cs.join(','))).map((cs) => shipSprite(cs, n, x0, y0, w, 'own')).join('');
+    return `<div class="sea${o.interactive ? ' live' : ''}"><div class="sea-in" style="--n:${w}"><div class="sea-paint"></div>${own}${sunk}<div class="sea-grid">${cells}</div>${fx}</div></div>`;
   }
 
   // ---------- Campo minado ----------
@@ -362,5 +396,5 @@
     }
   };
 
-  global.Boards = { sprite, pieceSvg, chess, checkers, trilha, navalGrid, minas, resta1, capturedRow, tile, dominoLine, die, backgammon, Pick, sqName, PIECE_NAMES };
+  global.Boards = { sprite, pieceSvg, chess, checkers, trilha, navalGrid, shipIcon, minas, resta1, capturedRow, tile, dominoLine, die, backgammon, Pick, sqName, PIECE_NAMES };
 })(typeof window !== 'undefined' ? window : globalThis);

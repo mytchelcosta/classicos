@@ -1346,27 +1346,51 @@
     setGame(kind) {
       if (this.state.phase !== 'lobby' || !GAMES.includes(kind)) return false;
       this.state.settings.game = kind;
-      const [, max] = SEATS[kind];
+      const [min, max] = SEATS[kind];
       if (this.state.seats.length > max) this.state.seats = this.state.seats.slice(0, max);
+      while (this.state.seats.length < min) this.pushSeat(true); // e.g. back from a solo puzzle: the rival comes back as a bot
+      this.fitMode();
       this.changed();
       return true;
+    }
+
+    pushSeat(isBot) {
+      let n = 1;
+      while (this.getSeat(`p${n}`)) n += 1;
+      this.state.seats.push(this.makeSeat(n, Boolean(isBot)));
+    }
+
+    // Puzzle mode follows the table: one player -> solo (and back to the previous mode when players return).
+    fitMode() {
+      const st = this.state.settings;
+      if (this.state.seats.length < 2) {
+        if (st.mode !== 'coop') { st.modeBefore = st.mode; st.mode = 'coop'; }
+      } else if (st.modeBefore) {
+        st.mode = st.modeBefore;
+        st.modeBefore = null;
+      }
     }
 
     addSeat(isBot) {
       const [, max] = SEATS[this.kind];
       if (this.state.phase !== 'lobby' || this.state.seats.length >= max) return false;
-      let n = 1;
-      while (this.getSeat(`p${n}`)) n += 1;
-      this.state.seats.push(this.makeSeat(n, Boolean(isBot)));
+      this.pushSeat(isBot);
+      this.fitMode();
       this.changed();
       return true;
     }
 
     removeSeat(seatId) {
       const [min] = SEATS[this.kind];
-      if (this.state.phase !== 'lobby' || this.state.seats.length <= min) return false;
+      if (this.state.phase !== 'lobby') return false;
+      if (this.state.seats.length <= min) {
+        // The game needs this seat: a removed person is replaced by a bot (you vs the computer).
+        const s = this.getSeat(seatId);
+        return s && !s.isBot ? this.setSeatType(seatId, true) : false;
+      }
       const before = this.state.seats.length;
       this.state.seats = this.state.seats.filter((s) => s.id !== seatId);
+      this.fitMode();
       if (this.state.seats.length !== before) this.changed();
       return this.state.seats.length !== before;
     }
@@ -1414,7 +1438,7 @@
       }
       if (TARGETS.includes(patch.target) && this.state.phase === 'lobby') this.state.settings.target = patch.target;
       if (Naval.SIZES.includes(patch.navalSize) && this.state.phase === 'lobby') this.state.settings.navalSize = patch.navalSize;
-      if (MODES.includes(patch.mode) && this.state.phase === 'lobby') this.state.settings.mode = patch.mode;
+      if (MODES.includes(patch.mode) && this.state.phase === 'lobby' && (patch.mode === 'coop' || this.state.seats.length > 1)) { this.state.settings.mode = patch.mode; this.state.settings.modeBefore = null; }
       if (Minas.LEVELS[patch.level] && this.state.phase === 'lobby') this.state.settings.level = patch.level;
       this.changed();
     }

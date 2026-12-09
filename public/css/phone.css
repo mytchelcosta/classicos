@@ -51,3 +51,5 @@
 .wide-seg { display: flex; width: 100%; }
 .wide-seg button { flex: 1 1 0; min-height: var(--tap); }
 .pboard-minas .mc { font-size: 15px; }
+.ship-chip { padding: 0 8px; }
+.ship-chip .shipart.icon { position: static; height: 22px; width: auto; filter: none; }
