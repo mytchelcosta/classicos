@@ -1,0 +1,10 @@
+/* Phone controller. THEME: restyle freely. */
+.p-top { position: sticky; top: 0; display: flex; align-items: center; gap: 10px; padding: 10px max(14px, env(safe-area-inset-left)); background: var(--bg); border-bottom: 1px solid var(--line); }
+.p-top .brand-icon { width: 30px; height: 30px; }
+.p-name { flex: 1; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p-main { padding: 14px max(14px, env(safe-area-inset-left)) 28px; display: grid; gap: 12px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 18px; }
+.card.center { text-align: center; display: grid; gap: 10px; justify-items: center; }
+.card.mine { border-color: var(--brand); }
+.card .cta { width: 100%; margin-top: 12px; }
+.secret { font-family: var(--font-display); font-size: 2rem; font-weight: 800; margin: 6px 0; }

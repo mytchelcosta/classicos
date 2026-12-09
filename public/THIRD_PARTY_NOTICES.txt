@@ -1,0 +1,24 @@
+Clássicos — third-party notices
+=============================
+
+PeerJS 1.5.4 (vendor/peerjs.min.js)
+  Copyright (c) 2015 Michelle Bu and Eric Zhang, http://peerjs.com — MIT License
+
+QR Code Generator for JavaScript (vendor/qrcode.js)
+  Copyright (c) 2009 Kazuhiko Arase, http://www.d-project.com/ — MIT License
+  "QR Code" is a registered trademark of DENSO WAVE INCORPORATED.
+
+TweetNaCl.js 1.0.3 (vendor/nacl-fast.min.js)
+  Public domain (The Unlicense) — https://github.com/dchest/tweetnacl-js
+
+Bricolage Grotesque (fonts/bricolage-grotesque-*.woff2)
+  Copyright 2022 The Bricolage Grotesque Project Authors — SIL Open Font License 1.1
+
+Plus Jakarta Sans (fonts/plus-jakarta-sans-*.woff2)
+  Copyright 2020 The Plus Jakarta Sans Project Authors — SIL Open Font License 1.1
+  Fonts packaged by Fontsource 5.3.0 (https://fontsource.org).
+
+assets/media/keepawake.mp4: a 2 s black 16x16 clip generated for this project (no third-party content).
+
+MIT License text: see https://opensource.org/license/mit
+(Add the game's own fonts, art and logo fonts here.)

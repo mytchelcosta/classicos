@@ -1,0 +1,16 @@
+{
+  "name": "classicos",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Clássicos: a Gametable party game (main screen + phone controllers, PT/EN)",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node tests/verify-game.js && node tests/seat-crypto.js",
+    "test:fuzz": "node tests/fuzz-actions.js 30",
+    "screens": "node tools/screens.js shots",
+    "deploy:site": "wrangler pages deploy public --project-name classicos --branch main"
+  },
+  "devDependencies": {
+    "wrangler": "4.169.0"
+  }
+}

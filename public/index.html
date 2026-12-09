@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Clássicos</title>
+  <meta name="description" content="Clássicos: a Gametable game." />
+  <meta property="og:title" content="Clássicos" />
+  <meta property="og:image" content="https://classicos.pages.dev/assets/brand/og.jpg" />
+  <link rel="icon" href="assets/brand/icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="css/fonts.css" />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/tv.css" />
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./">
+      <img class="brand-icon" src="assets/brand/icon.svg" alt="" />
+      <span class="brand-name">Clássicos</span>
+    </a>
+    <div class="topbar-center"><span class="pill" id="room-pill">----</span></div>
+    <nav class="toolbar" aria-label="Menu">
+      <a class="tool" id="lnk-more" href="https://gametable.pages.dev/"></a>
+      <a class="tool" id="lnk-notices" href="THIRD_PARTY_NOTICES.txt" target="_blank" rel="noopener"></a>
+      <div class="seg" id="seg-lang" role="group" aria-label="Language">
+        <button type="button" data-lang="pt">PT</button><button type="button" data-lang="en">EN</button>
+      </div>
+      <button type="button" class="tool" id="btn-theme" aria-label="Theme"></button>
+      <button type="button" class="tool fx-btn" id="btn-fx"></button>
+    </nav>
+  </header>
+  <main id="app"></main>
+
+  <script src="vendor/peerjs.min.js"></script>
+  <script src="vendor/qrcode.js"></script>
+  <script src="vendor/nacl-fast.min.js"></script>
+  <script src="js/seat-crypto.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/fx.js"></script>
+  <script src="js/keep-awake.js"></script>
+  <script src="js/transport.js"></script>
+  <script src="js/game-engine.js"></script>
+  <script src="js/tv-app.js"></script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+# Security headers for Cloudflare Pages (see gametable STANDARD.md §5).
+# server.js sends the same headers for local Wi-Fi play.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' data: blob:; connect-src 'self' wss://mimelol-relay.mytchelcosta.workers.dev https://0.peerjs.com wss://0.peerjs.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+  X-Frame-Options: DENY

@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Clássicos</title>
+  <link rel="icon" href="assets/brand/icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="css/fonts.css" />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/phone.css" />
+</head>
+<body>
+  <header class="p-top">
+    <img class="brand-icon" src="assets/brand/icon.svg" alt="" />
+    <span class="p-name" id="p-name">Clássicos</span>
+    <span class="dot" id="p-dot"></span>
+  </header>
+  <main class="p-main" id="p-root">
+    <div class="card center">
+      <h2 id="p-title">Conectando...</h2>
+      <p class="muted" id="p-sub">Aguarde um instante</p>
+      <button type="button" class="btn" data-action="reload" id="p-reload">Reconectar</button>
+    </div>
+  </main>
+
+  <script src="vendor/peerjs.min.js"></script>
+  <script src="vendor/nacl-fast.min.js"></script>
+  <script src="js/seat-crypto.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/fx.js"></script>
+  <script src="js/transport.js"></script>
+  <script src="js/phone-app.js"></script>
+</body>
+</html>
