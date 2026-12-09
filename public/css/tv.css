@@ -33,7 +33,7 @@
 .art-trilha .tr-board { width: 66px; height: 66px; }
 .art-naval .sea { width: 66px; padding: 3px; }
 .seg.wrap { flex-wrap: wrap; }
-.seas { display: grid; gap: 16px; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: calc((100vh - 150px) * 2); }
+.seas { display: grid; gap: 16px; width: 100%; align-self: stretch; grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: calc((100vh - 150px) * 2); }
 .seas-3 .sea-box, .seas-4 .sea-box { max-width: calc((100vh - 200px) / 2); justify-self: center; width: 100%; }
 .sea-box { display: grid; gap: 6px; padding: 10px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); }
 .sea-box.turn { border-color: var(--brand); box-shadow: inset 0 0 0 1px var(--brand); }
@@ -66,7 +66,7 @@
 /* Game table: big board left, players and controls right */
 body[data-phase='playing'] .topbar, body[data-phase='over'] .topbar { padding-top: 8px; padding-bottom: 8px; }
 .table { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); gap: 22px; align-items: start; }
-.stage { position: relative; display: flex; justify-content: center; min-width: 0; }
+.stage { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 0; }
 .board-wrap { position: relative; width: min(100%, calc(100vh - 110px)); }
 .board-wrap.wide { width: min(100%, calc((100vh - 110px) * 1.35)); }
 .board-cta { position: absolute; left: 0; right: 0; bottom: 6%; display: flex; justify-content: center; }
@@ -96,6 +96,13 @@ body[data-phase='playing'] .topbar, body[data-phase='over'] .topbar { padding-to
 .ov-card { display: grid; gap: 10px; justify-items: center; text-align: center; padding: 26px 30px; border-radius: var(--r); background: var(--surface); border: 1px solid var(--line); box-shadow: 0 20px 50px rgba(0,0,0,.45); max-width: 92%; }
 .ov-card.wide { width: min(760px, 96%); }
 .ov-card h2 { font-size: clamp(1.6rem, 3vw, 2.4rem); }
+.overlay.result { align-items: flex-end; background: linear-gradient(180deg, rgba(10, 8, 6, 0) 35%, rgba(10, 8, 6, .55)); }
+.overlay.result .ov-card { padding: 16px 20px; gap: 6px; width: min(560px, 100%); }
+.overlay.result .ov-card h2 { font-size: clamp(1.3rem, 2.4vw, 2rem); }
+.overlay.result .ov-card p { margin: 0; }
+.ov-bar { width: min(100%, 640px); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+.ov-bar .ov-title { flex: 1 1 auto; font-family: var(--font-display); font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ov-bar .cta { min-height: 40px; padding: 0 14px; font-size: .9rem; }
 .promo { display: flex; gap: 10px; }
 .promo-btn { width: 84px; height: 84px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface-2); padding: 6px; }
 .promo-btn .pc { width: 100%; height: 100%; }
@@ -133,7 +140,12 @@ html.ka-dim body::after { content: ''; position: fixed; inset: 0; background: rg
   .toolbar { order: 3; flex: 1 1 100%; justify-content: space-between; flex-wrap: wrap; }
   .lobby-grid { grid-template-columns: 1fr; }
   .table { grid-template-columns: 1fr; }
-  .board-wrap, .board-wrap.wide { width: 100%; }
+  /* Fit the board under the wrapped header so the whole table shows without scrolling. */
+  .board-wrap { width: min(100%, calc(100vh - 260px)); width: min(100%, calc(100svh - 260px)); margin: 0 auto; }
+  .board-wrap.wide { width: min(100%, calc((100vh - 260px) * 1.35)); }
+  .seas { max-width: 100%; }
+  .overlay.result .ov-card { padding: 12px 14px; }
+  .overlay.result .ov-card .row .cta, .overlay.result .ov-card .row .btn { min-height: 42px; padding: 0 12px; font-size: .9rem; }
   .dom-table { min-height: 60vh; }
 }
 @media (max-width: 560px) {
@@ -161,3 +173,16 @@ html.ka-dim body::after { content: ''; position: fixed; inset: 0; background: rg
 .hero-logo { display: block; width: min(440px, 100%); height: auto; margin: -8px 0 6px -6px; }
 .hero h2 { font-size: clamp(1.3rem, 2.6vw, 2rem); }
 @media (max-width: 560px) { .hero-logo { width: 100%; } }
+.setup-label { flex: 1 1 100%; order: 3; margin: 0; font-weight: 700; color: var(--brand); }
+@media (max-width: 900px) {
+  .dom-table { min-height: 0; }
+  .dom-line { min-height: 180px; }
+}
+@media (max-width: 600px) {
+  .seas { grid-template-columns: 1fr; }
+  .seas-3 .sea-box, .seas-4 .sea-box { max-width: none; }
+  /* In a game, keep the header to one row: the hub and licence links stay in the lobby. */
+  body[data-phase='playing'] #lnk-more, body[data-phase='playing'] #lnk-notices,
+  body[data-phase='over'] #lnk-more, body[data-phase='over'] #lnk-notices { display: none; }
+  body[data-phase='playing'] .toolbar, body[data-phase='over'] .toolbar { justify-content: flex-end; gap: 4px; }
+}
