@@ -48,3 +48,6 @@
 .pan { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .pan .btn { min-width: var(--tap); }
 .mini-sea { max-width: 220px; margin: 0 auto; }
+.wide-seg { display: flex; width: 100%; }
+.wide-seg button { flex: 1 1 0; min-height: var(--tap); }
+.pboard-minas .mc { font-size: 15px; }

@@ -1,6 +1,6 @@
 # Clássicos
 
-Four classics in one Gametable title: **xadrez / chess, damas / checkers (Brazilian rules), dominó / dominoes and gamão / backgammon**. Open it on the main screen (TV, tablet or computer). Each player scans their own QR code and plays from their phone, or everyone shares the main screen. Any seat can be an AI bot.
+Classic games in one Gametable title: **xadrez / chess, damas / checkers (Brazilian rules), trilha / nine men's morris, dominó / dominoes, gamão / backgammon, batalha naval / naval battle, campo minado / minefield and resta 1 / peg solitaire**. Open it on the main screen (TV, tablet or computer). Each player scans their own QR code and plays from their phone, or everyone shares the main screen. Any seat can be an AI bot.
 
 - Live: https://classicos.pages.dev
 - Rules: [docs/INSTRUCTIONS.md](docs/INSTRUCTIONS.md)

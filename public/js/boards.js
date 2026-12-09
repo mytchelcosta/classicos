@@ -271,8 +271,62 @@
     return `<div class="sea${o.interactive ? ' live' : ''}" style="--n:${w}">${html}</div>`;
   }
 
+  // ---------- Campo minado ----------
+  // view: { rows, cols, cells } ('#' hidden, 'F' flag, '0'-'8', '*' blown mine, 'm' mine). o: { interactive, win: { x, y, w } }
+  function minas(view, o) {
+    o = o || {};
+    const n = view.cols, w = o.win ? o.win.w : n, h = o.win ? Math.min(o.win.w, view.rows) : view.rows;
+    const x0 = o.win ? o.win.x : 0, y0 = o.win ? o.win.y : 0;
+    let html = '';
+    for (let r = y0; r < y0 + h; r++) for (let c = x0; c < x0 + w; c++) {
+      const i = r * n + c, ch = view.cells[i];
+      const hidden = ch === '#' || ch === 'F';
+      const cls = `mc ${hidden ? 'hid' : 'opn'}${ch === 'F' ? ' flg' : ''}${ch === '*' ? ' blown' : ''}${ch === 'm' ? ' mine' : ''}${/[1-8]/.test(ch) ? ` n${ch}` : ''}${o.last === i ? ' last' : ''}`;
+      const label = /[1-8]/.test(ch) ? ch : '';
+      const tap = o.interactive && (hidden || /[1-8]/.test(ch));
+      html += tap ? `<button type="button" class="${cls}" data-cell="${i}">${label}</button>` : `<div class="${cls}">${label}</div>`;
+    }
+    return `<div class="mfield${o.interactive ? ' live' : ''}" style="--n:${w};--rows:${h}">${html}</div>`;
+  }
+
+  // ---------- Resta 1 ----------
+  const R1_ON = (i) => { const r = Math.floor(i / 7), c = i % 7; return (r >= 2 && r <= 4) || (c >= 2 && c <= 4); };
+  function r1Moves(pegs) {
+    const out = [];
+    for (let i = 0; i < 49; i++) {
+      if (!pegs[i]) continue;
+      const r = Math.floor(i / 7), c = i % 7;
+      for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const r2 = r + 2 * dr, c2 = c + 2 * dc;
+        if (r2 < 0 || r2 > 6 || c2 < 0 || c2 > 6) continue;
+        const over = (r + dr) * 7 + c + dc, to = r2 * 7 + c2;
+        if (R1_ON(to) && pegs[over] && !pegs[to]) out.push({ from: i, over, to });
+      }
+    }
+    return out;
+  }
+  // o: { interactive, sel, targets: Set, sources: Set }
+  function resta1(view, o) {
+    o = o || {};
+    const last = view.last || {};
+    let html = '';
+    for (let i = 0; i < 49; i++) {
+      if (!R1_ON(i)) { html += '<span class="r1-void"></span>'; continue; }
+      const cls = ['r1'];
+      if (view.pegs[i]) cls.push('peg');
+      if (o.sel === i) cls.push('sel');
+      if (o.sources && o.sources.has(i)) cls.push('can');
+      if (o.targets && o.targets.has(i)) cls.push('tgt');
+      if (last.to === i) cls.push('last');
+      if (last.over === i) cls.push('gone');
+      html += o.interactive ? `<button type="button" class="${cls.join(' ')}" data-hole="${i}" aria-label="${i}"></button>` : `<span class="${cls.join(' ')}"></span>`;
+    }
+    return `<div class="r1-board${o.interactive ? ' live' : ''}">${html}</div>`;
+  }
+
   // ---------- Move pickers (tap-to-select logic shared by main screen and phones) ----------
   const Pick = {
+    r1Moves,
     // Trilha steps: place / move / remove.
     trTargets(moves, sel) {
       if (!moves.length) return new Set();
@@ -308,5 +362,5 @@
     }
   };
 
-  global.Boards = { sprite, pieceSvg, chess, checkers, trilha, navalGrid, capturedRow, tile, dominoLine, die, backgammon, Pick, sqName, PIECE_NAMES };
+  global.Boards = { sprite, pieceSvg, chess, checkers, trilha, navalGrid, minas, resta1, capturedRow, tile, dominoLine, die, backgammon, Pick, sqName, PIECE_NAMES };
 })(typeof window !== 'undefined' ? window : globalThis);

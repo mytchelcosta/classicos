@@ -15,7 +15,7 @@
   if (window.GAME_LIMITS.GAMES.includes(saved)) engine.state.settings.game = saved; // before any render; seats start at 2
 
   // UI-only selection state for shared-screen play.
-  const ui = { sel: null, path: [], promo: null, reveal: false, tileSel: null, armed: null, nextAt: 0, lastSeq: -1 };
+  const ui = { sel: null, path: [], promo: null, reveal: false, tileSel: null, armed: null, nextAt: 0, lastSeq: -1, flag: false };
   function clearSel() { ui.sel = null; ui.path = []; ui.promo = null; ui.tileSel = null; }
 
   // ---------- QR codes ----------
@@ -108,7 +108,10 @@
   window.addEventListener('fx-change', () => render()); // keeps the lobby setting and the toggle in sync
 
   // ---------- Lobby ----------
-  const GAME_KEYS = { chess: 'gChess', checkers: 'gCheckers', trilha: 'gTrilha', dominoes: 'gDominoes', backgammon: 'gBackgammon', naval: 'gNaval' };
+  const GAME_KEYS = { chess: 'gChess', checkers: 'gCheckers', trilha: 'gTrilha', dominoes: 'gDominoes', backgammon: 'gBackgammon', naval: 'gNaval', minas: 'gMinas', resta1: 'gResta1' };
+  const PUZZLE = (k) => k === 'minas' || k === 'resta1';
+  const MODE_KEYS = { coop: 'modeCoop', race: 'modeRace', turns: 'modeTurns' };
+  const LEVEL_KEYS = { easy: 'lvEasy', medium: 'lvMedium', hard: 'lvHard' };
   const CROWN = '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M8 27l3-13 6 7 3-10 3 10 6-7 3 13z"/></svg>';
   function gameArt(kind) {
     switch (kind) {
@@ -116,6 +119,8 @@
       case 'checkers': return `<div class="art art-checkers"><span class="ck ck-b"></span><span class="ck ck-w ck-k">${CROWN}</span></div>`;
       case 'trilha': return `<div class="art art-trilha">${B.trilha({ board: ['w', '', 'b', '', 'w', '', '', 'b', '', 'w', '', '', '', 'b', '', '', 'w', '', '', '', '', '', 'b', ''] })}</div>`;
       case 'dominoes': return `<div class="art art-dominoes">${B.tile(6, 6, { vertical: true })}${B.tile(6, 3, { vertical: true })}</div>`;
+      case 'minas': return `<div class="art art-minas">${B.minas({ rows: 4, cols: 4, cells: '01##12F#2*##1###' })}</div>`;
+      case 'resta1': return `<div class="art art-resta1">${B.resta1({ pegs: Array.from({ length: 49 }, (_, i) => (i % 3 ? 1 : 0)) })}</div>`;
       case 'naval': return `<div class="art art-naval">${B.navalGrid(6, { ships: [[7, 8, 9], [27, 33]], shots: '.'.repeat(8) + 'x' + '.'.repeat(11) + 'o' + '.'.repeat(6) + 'x' + '.'.repeat(5) + 'x' + '.'.repeat(2) })}</div>`;
       case 'backgammon': return `<div class="art art-backgammon">${B.die(5)}${B.die(3, { cls: 'db' })}</div>`;
       default: return '';
@@ -188,6 +193,8 @@
         <section class="panel">
           <h3>${tr('settings')}</h3>
           ${kind === 'dominoes' ? `<label class="field-label">${tr('target')}</label><div class="seg" id="seg-target" role="group">${targets}</div>` : ''}
+          ${PUZZLE(kind) ? `<label class="field-label">${tr('mode')}</label><div class="seg wrap" id="seg-mode" role="group">${window.GAME_LIMITS.MODES.map((m) => `<button type="button" class="${engine.state.settings.mode === m ? 'active' : ''}" data-mode="${m}">${tr(MODE_KEYS[m])}</button>`).join('')}</div>` : ''}
+          ${kind === 'minas' ? `<label class="field-label">${tr('level')}</label><div class="seg wrap" id="seg-level" role="group">${window.GAME_LIMITS.LEVELS.map((m) => `<button type="button" class="${engine.state.settings.level === m ? 'active' : ''}" data-level="${m}">${tr(LEVEL_KEYS[m])}</button>`).join('')}</div>` : ''}
           ${kind === 'naval' ? `<label class="field-label">${tr('boardSize')}</label><div class="seg wrap" id="seg-size" role="group">${window.ClassicRules.Naval.SIZES.map((v) => `<button type="button" class="${engine.state.settings.navalSize === v ? 'active' : ''}" data-size="${v}">${v}×${v}</button>`).join('')}</div>` : ''}
           <label class="field-label">${tr('effects')}</label>
           <div class="seg" id="seg-fx" role="group">${fxBtns}</div>
@@ -195,7 +202,7 @@
         </section>
       </div>`;
 
-    app.querySelector('#btn-start').onclick = () => { if (!engine.startGame()) toast(tr('needTwo')); };
+    app.querySelector('#btn-start').onclick = () => { if (!engine.startGame()) toast(tr(PUZZLE(kind) && engine.state.settings.mode === 'turns' ? 'needTwoTurns' : 'needTwo')); };
     const ap = app.querySelector('#btn-add-player'); if (ap) ap.onclick = () => engine.addSeat(false);
     const ab = app.querySelector('#btn-add-bot'); if (ab) ab.onclick = () => engine.addSeat(true);
     const sw = app.querySelector('#btn-swap'); if (sw) sw.onclick = () => engine.swapSides();
@@ -207,6 +214,8 @@
     app.querySelectorAll('[data-remove]').forEach((b) => (b.onclick = () => engine.removeSeat(b.dataset.remove)));
     app.querySelectorAll('[data-name]').forEach((inp) => (inp.onchange = () => engine.renameSeat(inp.dataset.name, inp.value)));
     app.querySelectorAll('#seg-fx [data-fx]').forEach((b) => (b.onclick = () => window.GameFX.setFxPref(b.dataset.fx)));
+    app.querySelectorAll('#seg-mode [data-mode]').forEach((b) => (b.onclick = () => engine.updateSettings({ mode: b.dataset.mode })));
+    app.querySelectorAll('#seg-level [data-level]').forEach((b) => (b.onclick = () => engine.updateSettings({ level: b.dataset.level })));
     app.querySelectorAll('#seg-size [data-size]').forEach((b) => (b.onclick = () => engine.updateSettings({ navalSize: Number(b.dataset.size) })));
     app.querySelectorAll('#seg-target [data-target]').forEach((b) => (b.onclick = () => engine.updateSettings({ target: Number(b.dataset.target) })));
   }
@@ -234,6 +243,11 @@
       const ms = engine.legalMoves();
       if (ms[0] && ms[0].type === 'draw') return `<p class="status">${tr('mustDraw')}</p>`;
       if (ms[0] && ms[0].type === 'pass') return `<p class="status">${tr('mustPass')}</p>`;
+    }
+    if (PUZZLE(engine.kind) && g.mode !== 'turns') {
+      const b = engine.publicView().boards[0];
+      if (g.mode === 'coop') return `<p class="status muted">${engine.kind === 'minas' ? tr('minesN', { n: b.count }) : tr('pegsLeft', { n: b.left })}</p>`;
+      return '';
     }
     if (engine.kind === 'naval') {
       if (g.phase === 'setup') return `<p class="status">${tr('waitingFleets', { n: g.ready.filter((x) => !x).length })}</p>`;
@@ -277,6 +291,18 @@
         extra = `<p class="meta">${tr('pip')} ${window.ClassicRules.Backgammon.pip(g, c)} · ${tr('bearOff')} ${g.off[c]}/15</p>`;
         break;
       }
+      case 'minas': case 'resta1': {
+        const pz = engine.publicView();
+        if (g.mode === 'race') {
+          const b = pz.boards[i];
+          extra = `<p class="meta">${engine.kind === 'minas' ? tr('cellsOpen', { n: b.revealed, t: b.safe }) : tr('pegsLeft', { n: b.left })}${g.times[i] != null ? ` · ${tr('secs', { n: Math.round(g.times[i] / 1000) })}` : ''}</p>`;
+          if (b.done) chip = `<span class="badge ${b.done === 'cleared' || b.done === 'solved' ? 'on' : ''}">${tr(b.done)}</span>`;
+        } else if (g.mode === 'turns') {
+          if (engine.kind === 'minas') extra = `<p class="meta">${tr('cellsOpen', { n: g.score[i], t: pz.boards[0].safe })}</p>`;
+          if (g.out[i]) chip = `<span class="badge">${tr('out')}</span>`;
+        }
+        break;
+      }
       case 'naval': {
         const sunkN = g.phase === 'battle' ? window.ClassicRules.Naval.sunkShips(g, i).length : 0;
         chip = g.phase === 'setup' ? `<span class="badge ${g.ready[i] ? 'on' : ''}">${tr(g.ready[i] ? 'readyMark' : 'placing')}</span>`
@@ -318,6 +344,18 @@
   function resultText() {
     const r = engine.state.result;
     if (!r) return { title: '', sub: '' };
+    if (r.team) {
+      const good = r.reason === 'cleared' || r.reason === 'solved';
+      let sub = tr(r.reason);
+      if (r.left != null) sub += ` · ${tr('pegsLeft', { n: r.left })}`;
+      if (r.time != null) sub += ` · ${tr('secs', { n: Math.round(r.time / 1000) })}`;
+      return { title: tr(good ? 'teamWin' : 'teamLose'), sub };
+    }
+    if (r.ranking) {
+      const seats = engine.state.seats;
+      const sub = r.ranking.map((x, k) => `${k + 1}. ${seats[x.seat].name}: ${engine.kind === 'minas' ? tr('cellsOpen', { n: x.score, t: engine.publicView().boards[0].safe }) : tr('pegsLeft', { n: x.score })}${x.time != null ? ` (${tr('secs', { n: Math.round(x.time / 1000) })})` : ''}`).join(' · ');
+      return { title: tr('wins', { name: seats[r.winner].name }), sub };
+    }
     const seats = engine.state.seats;
     const winner = r.winner != null ? seats[r.winner] : null;
     const title = winner ? tr(engine.kind === 'dominoes' ? 'matchOver' : 'wins', { name: winner.name }) : tr('draw');
@@ -397,6 +435,31 @@
     return `<div class="seas seas-${st.seats.length}">${seas}</div>`;
   }
 
+  // Who acts from this screen in a puzzle: turns -> the human to move; co-op -> the first human; race -> a lone human.
+  function puzzleActor() {
+    const st = engine.state, g = st.game;
+    if (g.mode === 'turns') return localActor();
+    if (g.mode === 'coop') return st.seats.find((s) => !s.isBot) || null;
+    return st.seats.length === 1 && !st.seats[0].isBot ? st.seats[0] : null;
+  }
+  function stagePuzzle() {
+    const st = engine.state, g = st.game, v = engine.publicView();
+    const actor = puzzleActor();
+    const can = actor && engine.canActPuzzle(engine.seatIndex(actor.id));
+    const one = (b, live) => {
+      if (engine.kind === 'minas') return B.minas(b, { interactive: live, last: g.last && g.last.move ? g.last.move.cell : -1 });
+      const ms = live ? B.Pick.r1Moves(b.pegs) : [];
+      const o = { interactive: live, sel: ui.sel };
+      if (live) { if (ui.sel == null) o.sources = new Set(ms.map((m) => m.from)); else o.targets = new Set(ms.filter((m) => m.from === ui.sel).map((m) => m.to)); }
+      return B.resta1(b, o);
+    };
+    const flagBtn = engine.kind === 'minas' && can ? `<div class="row center"><div class="seg"><button type="button" class="${ui.flag ? '' : 'active'}" data-act="dig">${tr('digMode')}</button><button type="button" class="${ui.flag ? 'active' : ''}" data-act="flag">${tr('flagMode')}</button></div></div>` : '';
+    if (g.mode === 'race' && st.seats.length > 1) {
+      return `<div class="seas seas-${st.seats.length}">${v.boards.map((b, i) => `<div class="sea-box"><div class="sea-head"><span class="pc-name">${esc(st.seats[i].name)}</span><span class="muted small">${b.done ? tr(b.done) : ''}</span></div>${one(b, false)}</div>`).join('')}</div>`;
+    }
+    return `<div class="board-wrap ${engine.kind}">${one(v.boards[0], Boolean(can))}${flagBtn}</div>`;
+  }
+
   function stageBackgammon() {
     const v = engine.publicView();
     const actor = localActor();
@@ -457,7 +520,7 @@
   function renderGame() {
     const st = engine.state;
     const a = engine.activeSeat();
-    const stage = { chess: stageChess, checkers: stageCheckers, trilha: stageTrilha, naval: stageNaval, backgammon: stageBackgammon, dominoes: stageDominoes }[engine.kind]();
+    const stage = { chess: stageChess, checkers: stageCheckers, trilha: stageTrilha, naval: stageNaval, minas: stagePuzzle, resta1: stagePuzzle, backgammon: stageBackgammon, dominoes: stageDominoes }[engine.kind]();
     const near = flipped() ? 1 : 0; // the seat at the bottom of the board
     const cards = !engine.twoPlayer() ? st.seats.map((s, i) => playerCard(s, i)).join('')
       : [1 - near, near].map((i) => playerCard(st.seats[i], i)).join(''); // far side first, like the board
@@ -466,7 +529,7 @@
         <div class="stage">${stage}${overOverlay()}</div>
         <aside class="side">
           <p class="kicker">${tr(GAME_KEYS[engine.kind])}</p>
-          <h2 class="turn-h">${st.phase === 'over' ? tr('gameOver') : a ? esc(tr('turnOf', { name: a.name })) : tr('roundOver')}</h2>
+          <h2 class="turn-h">${st.phase === 'over' ? tr('gameOver') : a ? esc(tr('turnOf', { name: a.name })) : PUZZLE(engine.kind) ? tr(MODE_KEYS[st.game.mode]) : tr('roundOver')}</h2>
           ${statusLine()}
           ${drawOfferBox()}
           <div class="pcards">${cards}</div>
@@ -488,6 +551,7 @@
     const actor = localActor();
     const act = e.target.closest('[data-act]');
     if (act) { onAct(act.dataset.act, actor); return; }
+    if (PUZZLE(engine.kind)) { onPuzzleTap(e); return; }
     if (!actor) return;
     const moves = engine.legalMoves();
     const sqEl = e.target.closest('[data-sq]');
@@ -496,6 +560,7 @@
     const sideEl = e.target.closest('[data-side]');
     const promoEl = e.target.closest('[data-promo]');
     const cellEl = e.target.closest('[data-cell]');
+    const holeEl = e.target.closest('[data-hole]');
     if (cellEl && engine.kind === 'naval') {
       engine.act(actor.id, { type: 'shot', target: Number(cellEl.dataset.target), cell: Number(cellEl.dataset.cell) });
     } else if (promoEl && ui.promo) {
@@ -542,6 +607,23 @@
     }
   });
 
+  function onPuzzleTap(e) {
+    const cellEl = e.target.closest('[data-cell]');
+    const holeEl = e.target.closest('[data-hole]');
+    if (cellEl || holeEl) {
+      const who = puzzleActor();
+      if (!who) return;
+      if (cellEl) { engine.act(who.id, { type: ui.flag ? 'flag' : 'reveal', cell: Number(cellEl.dataset.cell) }); return; }
+      const h = Number(holeEl.dataset.hole);
+      const b = engine.publicView().boards[engine.state.game.mode === 'race' ? engine.seatIndex(who.id) : 0];
+      const ms = B.Pick.r1Moves(b.pegs);
+      if (ui.sel != null && ms.some((m) => m.from === ui.sel && m.to === h)) { engine.act(who.id, { from: ui.sel, to: h }); return; }
+      ui.sel = ms.some((m) => m.from === h) && ui.sel !== h ? h : null;
+      render();
+      return;
+    }
+  }
+
   function onAct(cmd, actor) {
     const [what, seatId] = cmd.split(':');
     switch (what) {
@@ -554,6 +636,8 @@
       case 'reveal': ui.reveal = true; render(); break;
       case 'hide': ui.reveal = false; ui.tileSel = null; render(); break;
       case 'offer': engine.offerDraw(seatId); break;
+      case 'dig': ui.flag = false; render(); break;
+      case 'flag': ui.flag = true; render(); break;
       case 'navrand': engine.fleet(seatId, { op: 'random' }); engine.fleet(seatId, { op: 'ready' }); break;
       case 'accept': engine.answerDraw(seatId, true); break;
       case 'decline': engine.answerDraw(seatId, false); break;

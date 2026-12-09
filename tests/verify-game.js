@@ -105,6 +105,21 @@ async function main() {
     assert(!JSON.stringify(p).includes('"layouts"'), 'never send all layouts');
     assert(p.view.sunk.every((x) => x.length === 0), 'nothing sunk yet, so no ship cells in public');
   }
+  // Campo minado: mine positions never leave the engine while playing.
+  for (const mode of ['coop', 'race', 'turns']) {
+    const mz = new sb.GameEngine();
+    mz.setGame('minas'); mz.updateSettings({ mode, level: 'hard' }); mz.setSeatType('p2', false);
+    assert.strictEqual(mz.startGame(), true);
+    const p = mz.buildSeatPayload('p1');
+    const txt = JSON.stringify(p);
+    assert(!txt.includes('"mines"') && !txt.includes('"num"'), 'no mine map in the payload');
+    assert(p.view.boards.every((b) => !/[m*]/.test(b.cells)), 'no mines shown while playing');
+    assert(txt.length < 16000);
+  }
+  const solo = new sb.GameEngine(); solo.setGame('resta1'); solo.removeSeat('p2'); solo.updateSettings({ mode: 'turns' });
+  assert.strictEqual(solo.startGame(), false, 'turns needs 2 players');
+  solo.updateSettings({ mode: 'coop' });
+  assert.strictEqual(solo.startGame(), true, 'solo play with one seat');
   for (const kind of ['chess', 'checkers', 'backgammon']) {
     const x = new sb.GameEngine(); x.setGame(kind); x.startGame();
     const p = x.buildSeatPayload('p1');

@@ -25,7 +25,7 @@
   const root = document.getElementById('p-root');
   const dot = document.getElementById('p-dot');
   let state = null;
-  const ui = { seq: -1, sel: null, path: [], promo: null, tileSel: null, armed: null, ship: null, dir: 'h', target: null, aim: null, win: { x: 0, y: 0 } };
+  const ui = { seq: -1, sel: null, path: [], promo: null, tileSel: null, armed: null, ship: null, dir: 'h', target: null, aim: null, win: { x: 0, y: 0 }, flag: false };
   const tr = (k, v) => t(k, v, (state && state.lang) || getLang());
 
   document.getElementById('p-reload').addEventListener('click', () => window.location.reload());
@@ -47,13 +47,26 @@
     }
   });
   const send = (msg) => transport.send(msg);
-  const GAME_KEYS = { chess: 'gChess', checkers: 'gCheckers', trilha: 'gTrilha', dominoes: 'gDominoes', backgammon: 'gBackgammon', naval: 'gNaval' };
+  const GAME_KEYS = { chess: 'gChess', checkers: 'gCheckers', trilha: 'gTrilha', dominoes: 'gDominoes', backgammon: 'gBackgammon', naval: 'gNaval', minas: 'gMinas', resta1: 'gResta1' };
+  const PUZZLE = (k) => k === 'minas' || k === 'resta1';
+  const MODE_KEYS = { coop: 'modeCoop', race: 'modeRace', turns: 'modeTurns' };
 
   // ---------- Pieces of the view ----------
   function headCard() {
     const s = state;
     let title, sub = '';
-    if (s.phase === 'over') {
+    if (s.phase === 'over' && PUZZLE(s.kind) && s.result && (s.result.team || s.result.ranking)) {
+      const r = s.result;
+      if (r.team) {
+        title = tr(r.reason === 'cleared' || r.reason === 'solved' ? 'teamWin' : 'teamLose');
+        sub = tr(r.reason) + (r.left != null ? ` · ${tr('pegsLeft', { n: r.left })}` : '');
+      } else {
+        const w = s.players[r.winner];
+        title = w.id === s.me.id ? tr('wins', { name: tr('you') }) : tr('wins', { name: w.name });
+        const k = r.ranking.findIndex((x) => x.seat === s.mySide);
+        sub = `${k + 1}º · ${s.kind === 'minas' ? tr('cellsOpen', { n: r.ranking[k].score, t: s.view.boards[0].safe }) : tr('pegsLeft', { n: r.ranking[k].score })}`;
+      }
+    } else if (s.phase === 'over') {
       const r = s.result;
       const w = r && r.winner != null ? s.players[r.winner] : null;
       title = w ? (w.id === s.me.id ? tr('wins', { name: tr('you') }) : tr('wins', { name: w.name })) : tr('draw');
@@ -67,6 +80,12 @@
       title = s.isMyTurn ? tr('yourTurn') : tr('turnOf', { name: s.activeName });
       if (s.kind === 'chess' && s.view.check) sub = tr('check');
       else if (s.kind === 'checkers' && ui.path.length > 1) sub = tr('continueCapture');
+      else if (PUZZLE(s.kind) && s.view.mode !== 'turns') {
+        const b = s.view.boards[s.view.mode === 'race' ? s.mySide : 0];
+        title = b.done ? tr(b.done) : tr(MODE_KEYS[s.view.mode]);
+        sub = s.kind === 'minas' ? tr('minesN', { n: b.count }) : tr('pegsLeft', { n: b.left });
+      }
+      else if (s.kind === 'minas' && s.view.out[s.mySide]) sub = tr('out');
       else if (s.kind === 'naval' && s.view.phase === 'setup') { title = tr('fleetSetup'); sub = s.view.ready[s.mySide] ? tr('waitingFleets', { n: s.view.ready.filter((x) => !x).length }) : tr('fleetHint'); }
       else if (s.kind === 'naval' && !s.view.alive[s.mySide]) sub = tr('out');
       else if (s.kind === 'trilha' && s.view.remove) sub = s.isMyTurn ? tr('removePiece') : tr('removing', { name: s.activeName });
@@ -81,7 +100,7 @@
       <h2>${esc(title)}</h2>${sub ? `<p class="muted">${esc(sub)}</p>` : ''}</div>`;
   }
   function sideChip() {
-    if (state.kind === 'dominoes' || state.kind === 'naval' || state.mySide < 0) return '';
+    if (state.kind === 'dominoes' || state.kind === 'naval' || PUZZLE(state.kind) || state.mySide < 0) return '';
     return ` · ${tr(state.mySide === 0 ? 'white' : 'black')}`;
   }
 
@@ -95,7 +114,7 @@
 
   function actionsCard() {
     const s = state;
-    if (s.phase !== 'playing' || s.kind === 'dominoes' || s.kind === 'naval' || s.mySide > 1) return '';
+    if (s.phase !== 'playing' || s.kind === 'dominoes' || s.kind === 'naval' || PUZZLE(s.kind) || s.mySide > 1) return '';
     const armed = ui.armed === 'resign';
     return `<div class="row actions">
       ${['chess', 'checkers', 'trilha'].includes(s.kind) && s.drawOffer == null ? `<button type="button" class="btn" data-act="offer">${tr('offerDraw')}</button>` : ''}
@@ -174,6 +193,35 @@
       <div class="card"><p class="kicker">${tr('yourFleet')}</p><div class="mini-sea">${B.navalGrid(n, { shots: v.shots[me], ships: myShips, sunk: v.sunk[me] })}</div></div>`;
   }
 
+  function boardPuzzle() {
+    const s = state, v = s.view, me = s.mySide;
+    const b = v.boards[v.mode === 'race' ? me : 0];
+    const live = s.isMyTurn;
+    let html;
+    if (s.kind === 'minas') {
+      const W = Math.min(b.cols, 10);
+      ui.win.x = Math.max(0, Math.min(ui.win.x, b.cols - W)); ui.win.y = Math.max(0, Math.min(ui.win.y, b.rows - W));
+      const big = b.cols > W;
+      html = B.minas(b, { interactive: live, win: big ? { x: ui.win.x, y: ui.win.y, w: W } : null, last: v.last && v.last.move ? v.last.move.cell : -1 });
+      if (big) html += `<div class="pan"><button type="button" class="btn" data-pan="-1,0">←</button><button type="button" class="btn" data-pan="0,-1">↑</button><span class="muted small">${ui.win.x + 1}–${ui.win.x + W} · ${ui.win.y + 1}–${ui.win.y + W}</span><button type="button" class="btn" data-pan="0,1">↓</button><button type="button" class="btn" data-pan="1,0">→</button></div>`;
+      if (live) html += `<div class="seg wide-seg"><button type="button" class="${ui.flag ? '' : 'active'}" data-act="dig">${tr('digMode')}</button><button type="button" class="${ui.flag ? 'active' : ''}" data-act="flag">${tr('flagMode')}</button></div>`;
+    } else {
+      const ms = live ? B.Pick.r1Moves(b.pegs) : [];
+      const o = { interactive: live, sel: ui.sel };
+      if (live) { if (ui.sel == null) o.sources = new Set(ms.map((m) => m.from)); else o.targets = new Set(ms.filter((m) => m.from === ui.sel).map((m) => m.to)); }
+      html = B.resta1(b, o);
+    }
+    if (v.mode !== 'coop' && s.players.length > 1) {
+      const rows = s.players.map((p, i) => {
+        const pb = v.boards[v.mode === 'race' ? i : 0];
+        const val = v.mode === 'race' ? (s.kind === 'minas' ? tr('cellsOpen', { n: pb.revealed, t: pb.safe }) : tr('pegsLeft', { n: pb.left })) : (s.kind === 'minas' ? tr('cellsOpen', { n: v.score[i], t: pb.safe }) : '');
+        return `<li class="${p.id === s.me.id ? 'me' : ''}"><span>${esc(p.name)}</span><span class="muted small">${v.out[i] ? tr('out') : val}</span></li>`;
+      }).join('');
+      html += `<div class="card"><p class="kicker">${tr('progress')}</p><ul class="scores">${rows}</ul></div>`;
+    }
+    return html;
+  }
+
   function boardBackgammon() {
     const s = state, v = s.view;
     const rolling = s.isMyTurn && s.moves[0] && s.moves[0].type === 'roll';
@@ -236,7 +284,7 @@
       root.innerHTML = `<div class="card center"><h2>${esc(state.me.name)}</h2><p class="muted">${tr('connected')}</p><p class="kicker">${tr(GAME_KEYS[state.kind])}</p></div>`;
       return;
     }
-    const board = { chess: boardChess, checkers: boardCheckers, trilha: boardTrilha, naval: boardNaval, backgammon: boardBackgammon, dominoes: boardDominoes }[state.kind]();
+    const board = { chess: boardChess, checkers: boardCheckers, trilha: boardTrilha, naval: boardNaval, minas: boardPuzzle, resta1: boardPuzzle, backgammon: boardBackgammon, dominoes: boardDominoes }[state.kind]();
     root.innerHTML = `${headCard()}${drawOfferCard()}<div class="pboard pboard-${state.kind}">${board}</div>${actionsCard()}`;
   }
 
@@ -247,6 +295,7 @@
     const act = e.target.closest('[data-act]');
     if (act) { onAct(act.dataset.act); return; }
     if (s.kind === 'naval') { onNaval(e); return; }
+    if (PUZZLE(s.kind)) { onPuzzle(e); return; }
     if (!s.isMyTurn) return;
     const sqEl = e.target.closest('[data-sq]');
     const ptEl = e.target.closest('[data-pt]');
@@ -291,6 +340,22 @@
     render();
   });
 
+  function onPuzzle(e) {
+    const s = state, v = s.view;
+    const pan = e.target.closest('[data-pan]');
+    if (pan) { const [dx, dy] = pan.dataset.pan.split(',').map(Number); ui.win.x += dx * 5; ui.win.y += dy * 5; render(); return; }
+    if (!s.isMyTurn) return;
+    const cell = e.target.closest('[data-cell]');
+    const hole = e.target.closest('[data-hole]');
+    if (cell) { send({ type: 'MOVE', move: { type: ui.flag ? 'flag' : 'reveal', cell: Number(cell.dataset.cell) } }); return; }
+    if (!hole) return;
+    const h = Number(hole.dataset.hole);
+    const ms = B.Pick.r1Moves(v.boards[v.mode === 'race' ? s.mySide : 0].pegs);
+    if (ui.sel != null && ms.some((m) => m.from === ui.sel && m.to === h)) { send({ type: 'MOVE', move: { from: ui.sel, to: h } }); ui.sel = null; }
+    else ui.sel = ms.some((m) => m.from === h) && ui.sel !== h ? h : null;
+    render();
+  }
+
   function onNaval(e) {
     const s = state, v = s.view;
     const chip = e.target.closest('[data-ship]');
@@ -313,6 +378,8 @@
   function onAct(cmd) {
     switch (cmd) {
       case 'roll': send({ type: 'ROLL' }); break;
+      case 'dig': ui.flag = false; render(); break;
+      case 'flag': ui.flag = true; render(); break;
       case 'rotate': ui.dir = ui.dir === 'h' ? 'v' : 'h'; render(); break;
       case 'frandom': send({ type: 'FLEET', op: 'random' }); break;
       case 'fclear': send({ type: 'FLEET', op: 'clear' }); break;

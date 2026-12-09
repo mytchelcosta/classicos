@@ -30,7 +30,17 @@ function junkMove() {
     default: return { constructor: { prototype: { polluted: true } } };
   }
 }
-function legalAsMessage(e) {
+function legalAsMessage(e, seatId) {
+  if (e.kind === 'minas' || e.kind === 'resta1') {
+    const v = e.publicView(), i = e.seatIndex(seatId);
+    const b = v.boards[v.mode === 'race' ? i : 0];
+    if (e.kind === 'minas') {
+      const hid = [...b.cells].map((c, k) => (c === '#' ? k : -1)).filter((k) => k >= 0);
+      return hid.length ? { type: 'MOVE', move: { type: rnd() < 0.15 ? 'flag' : 'reveal', cell: pick(hid) } } : null;
+    }
+    const ms = sb.ClassicRules.Resta1.moves({ pegs: b.pegs });
+    return ms.length ? { type: 'MOVE', move: pick(ms) } : null;
+  }
   const ms = e.legalMoves();
   if (!ms.length) return null;
   const m = pick(ms);
@@ -60,6 +70,12 @@ function valid(e) {
     case 'trilha':
       assert.strictEqual(g.board.length, 24);
       for (const c of ['w', 'b']) assert(g.board.filter((x) => x === c).length + g.hand[c] <= 9, 'at most 9 pieces');
+      break;
+    case 'minas':
+      for (const b of g.boards) assert.strictEqual(b.mines.reduce((s, m) => s + m, 0), b.count, 'mine count fixed');
+      break;
+    case 'resta1':
+      for (const b of g.boards) assert(b.pegs.every((p, i) => !p || sb.ClassicRules.Resta1.ON(i)), 'pegs on holes');
       break;
     case 'naval': {
       const N = sb.ClassicRules.Naval;
@@ -91,6 +107,7 @@ for (const kind of sb.GAME_LIMITS.GAMES) {
     e.setGame(kind);
     if (kind === 'dominoes' || kind === 'naval') while (e.state.seats.length < 2 + (n % 3)) e.addSeat(rnd() < 0.3);
     if (kind === 'naval') e.updateSettings({ navalSize: pick([8, 10, 15]) });
+    if (kind === 'minas' || kind === 'resta1') { while (e.state.seats.length < 1 + (n % 4)) e.addSeat(rnd() < 0.3); e.updateSettings({ mode: ['coop', 'race', 'turns'][n % 3], level: pick(['easy', 'medium', 'hard']) }); }
     e.state.seats.forEach((s) => e.setSeatType(s.id, rnd() < 0.25));
     e.startGame();
     for (let step = 0; step < 300 && e.state.phase !== 'lobby'; step++) {
@@ -99,7 +116,8 @@ for (const kind of sb.GAME_LIMITS.GAMES) {
       let msg;
       const r = rnd();
       if (r < 0.08) msg = pick(JUNK);
-      else if (r < 0.45 && active && !active.isBot) { msg = legalAsMessage(e); if (rnd() < 0.5) { sent++; e.handleSeatAction(active.id, msg); msg = null; } }
+      else if (r < 0.45 && (e.kind === 'minas' || e.kind === 'resta1')) { const h = pick(e.state.seats); msg = legalAsMessage(e, h.id); if (msg && rnd() < 0.5) { sent++; e.handleSeatAction(h.id, msg); msg = null; } }
+      else if (r < 0.45 && active && !active.isBot) { msg = legalAsMessage(e, active.id); if (rnd() < 0.5) { sent++; e.handleSeatAction(active.id, msg); msg = null; } }
       else msg = { type: pick(TYPES), op: pick(['random', 'ready', 'place', 'clear', 'unready', 'boom', null]), ship: pick([0, 1, 4, 30, -1, '2']), cell: int(-3, 910), dir: pick(['h', 'v', 'x']), name: pick(JUNK.concat(['Ana'])), accept: pick([true, false, 'yes', 1]), move: junkMove() };
       if (msg !== null) {
         const before = JSON.stringify(e.state.game);
@@ -109,7 +127,8 @@ for (const kind of sb.GAME_LIMITS.GAMES) {
         } catch (err) {
           throw new Error(`${kind} threw on ${JSON.stringify({ seatId, msg })}: ${err.stack}`);
         }
-        const isGated = msg && typeof msg === 'object' && TURN_GATED.includes(msg.type);
+        const freeForAll = (e.kind === 'minas' || e.kind === 'resta1') && e.state.game && e.state.game.mode !== 'turns';
+        const isGated = !freeForAll && msg && typeof msg === 'object' && TURN_GATED.includes(msg.type);
         if (isGated && !(active && active.id === seatId)) {
           assert.strictEqual(JSON.stringify(e.state.game), before, `${kind}: out-of-turn ${msg.type} changed the game`);
           gated++;

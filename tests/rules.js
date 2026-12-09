@@ -7,7 +7,7 @@ const vm = require('vm');
 const sb = { Math, JSON, Date, Object, Array, String, Number, Boolean, Set, Map };
 sb.window = sb;
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'game-engine.js'), 'utf8'), sb);
-const { Chess, Checkers, Trilha, Dominoes, Backgammon, Naval } = sb.ClassicRules;
+const { Chess, Checkers, Trilha, Dominoes, Backgammon, Naval, Minas, Resta1 } = sb.ClassicRules;
 const same = (a, b, msg) => assert.deepStrictEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)), msg);
 const clone2 = (o) => JSON.parse(JSON.stringify(o));
 const sq = (n) => (Number(n[1]) - 1) * 8 + (n.charCodeAt(0) - 97);
@@ -178,6 +178,50 @@ console.log('✔ trilha: placing, mills and protected pieces, removal, adjacent 
   assert(b.winner !== undefined);
 }
 console.log('✔ naval: random fleets fit, placement rules, ready, hits/sinks/outs, no repeats, winner, bot');
+
+// ---------------- Campo minado ----------------
+{
+  for (const lv of Object.keys(Minas.LEVELS)) {
+    const [r, c, m] = Minas.LEVELS[lv];
+    const b = Minas.deal(lv, Math.random);
+    assert.strictEqual(b.mines.reduce((s, x) => s + x, 0), m, 'mine count');
+    assert(Minas.revealed(b) >= 9, 'a safe region is pre-opened');
+    assert(b.open.every((o, i) => !o || !b.mines[i]));
+    assert.strictEqual(b.rows * b.cols, r * c);
+  }
+  // Same seed, same board (race fairness).
+  const seedR = (s) => () => ((s = (s * 1103515245 + 12345) >>> 0) / 4294967296);
+  same(Minas.deal('medium', seedR(7)).mines, Minas.deal('medium', seedR(7)).mines);
+  const b = Minas.deal('easy', seedR(3));
+  const mine = b.mines.indexOf(1), safe = b.mines.findIndex((x, i) => !x && !b.open[i]);
+  assert.strictEqual(Minas.act(b, { type: 'reveal', cell: mine }).result, 'boom');
+  const f = Minas.act(b, { type: 'flag', cell: mine }).board;
+  assert(!Minas.act(f, { type: 'reveal', cell: mine }), 'a flagged cell is not revealed');
+  if (safe >= 0) assert.notStrictEqual(Minas.act(b, { type: 'reveal', cell: safe }).result, 'boom');
+  // Flag every mine and chord/reveal the rest: clears.
+  let c = b;
+  for (let i = 0; i < c.mines.length; i++) if (!c.mines[i] && !c.open[i]) c = Minas.act(c, { type: 'reveal', cell: i }).board;
+  assert.strictEqual(c.done, 'cleared');
+  // The view hides mines while playing.
+  assert(!/[m*]/.test(Minas.view(b).cells));
+}
+console.log('✔ minas: levels, safe start, seeded boards, boom, flags, clearing, hidden mines');
+
+// ---------------- Resta 1 ----------------
+{
+  const b = Resta1.deal();
+  assert.strictEqual(Resta1.left(b), 32); assert.strictEqual(Resta1.moves(b).length, 4, '4 opening jumps');
+  const m = Resta1.moves(b)[0];
+  const n = Resta1.act(b, m).board;
+  assert.strictEqual(Resta1.left(n), 31); assert.strictEqual(n.pegs[m.over], 0); assert.strictEqual(n.pegs[24], 1);
+  assert(!Resta1.act(b, { from: 0, to: 2 }), 'off-board holes refused');
+  // One peg left = solved.
+  const end = { pegs: new Array(49).fill(0), last: null, done: null };
+  end.pegs[22] = 1; end.pegs[23] = 1;
+  const fin = Resta1.act(end, { from: 22, to: 24 });
+  assert.strictEqual(fin.result, 'solved');
+}
+console.log('✔ resta1: 32 pegs, 4 openings, jumps remove the peg, solved at one');
 
 // ---------------- Dominoes ----------------
 {
