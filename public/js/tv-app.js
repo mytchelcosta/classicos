@@ -690,7 +690,7 @@
       body = `<h2>${esc(tr('handOf', { name }))}</h2>${ends}<div class="hand">${tiles}</div>${sides}
         <div class="row center">${ms[0] && ms[0].type === 'draw' ? `<button type="button" class="cta" data-act="drawtile">${tr('drawTile')}</button>` : ''}${ms[0] && ms[0].type === 'pass' ? `<button type="button" class="cta" data-act="pass">${tr('pass')}</button>` : ''}</div>`;
     }
-    return `<div class="shield open"><div class="shield-card wide">${body}<button type="button" class="btn" data-act="shield-hide">${I('eye')} ${tr('shieldHide')}</button></div></div>`;
+    return `<div class="shield open"><div class="shield-card wide">${body}<button type="button" class="cta wide" data-act="shield-hide">${tr('shieldHide')}</button></div></div>`;
   }
   // The main screen's own fleet editor, for whoever holds the shield.
   const tvFleet = window.FleetEditor({
