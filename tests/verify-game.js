@@ -76,6 +76,28 @@ async function main() {
   }
   console.log('✔ turn loop, actor gating, draw offers, resign, rematch, bot games finish');
 
+  // Turn timer and pause: off by default except naval; a timeout plays a move; pause freezes everything.
+  let now = 0;
+  const tm = new sb.GameEngine({ now: () => now });
+  tm.setSeatType('p2', false);
+  assert.strictEqual(tm.turnSeconds, 0, 'chess has no timer by default');
+  tm.updateSettings({ turnSeconds: 30 });
+  tm.startGame();
+  assert.strictEqual(tm.buildSeatPayload('p1').timer.leftMs, 30000);
+  now += 29000; assert.strictEqual(tm.tick(), false, 'not yet');
+  assert.strictEqual(tm.pause(), true);
+  assert.strictEqual(tm.handleSeatAction('p1', { type: 'MOVE', move: { from: 12, to: 28 } }), false, 'no moves while paused');
+  assert.strictEqual(tm.handleSeatAction('p1', { type: 'RESIGN' }), false, 'no resign while paused');
+  now += 60000; assert.strictEqual(tm.tick(), false, 'clock frozen while paused');
+  assert.strictEqual(tm.buildSeatPayload('p2').paused, true);
+  tm.resume();
+  now += 1500; assert.strictEqual(tm.tick(), true, 'timeout after resume');
+  assert.strictEqual(tm.activeSeat().id, 'p2', 'the timed-out turn was played');
+  assert.strictEqual(tm.state.moves, 1);
+  const nv2 = new sb.GameEngine(); nv2.setGame('naval');
+  assert.strictEqual(nv2.turnSeconds, 60, 'naval defaults to 60s');
+  console.log('✔ turn timer, timeout auto-move, pause');
+
   // 4. Payload secrecy: each phone sees only its own domino hand
   const d = new sb.GameEngine();
   d.setGame('dominoes'); d.addSeat(false); d.addSeat(false); d.setSeatType('p2', false);

@@ -1282,6 +1282,8 @@
   const GAMES = ['chess', 'checkers', 'trilha', 'dominoes', 'backgammon', 'naval', 'minas', 'resta1'];
   const PUZZLES = { minas: Minas, resta1: Resta1 };
   const MODES = ['coop', 'race', 'turns'];
+  const TIMER_OPTIONS = [0, 30, 60, 90, 120]; // seconds per turn; 0 = off
+  const DEFAULT_TIMER = { naval: 60 };
   // Seeded RNG so every board in a race is identical.
   const seeded = (seed) => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const SEATS = { chess: [2, 2], checkers: [2, 2], trilha: [2, 2], dominoes: [2, 4], backgammon: [2, 2], naval: [2, 4], minas: [1, 4], resta1: [1, 4] };
@@ -1300,7 +1302,9 @@
       this.state = {
         phase: 'lobby', // 'lobby' | 'playing' | 'over'
         seats: [this.makeSeat(1, false), this.makeSeat(2, true)],
-        settings: { lang: 'pt', game: 'chess', target: 100, navalSize: 10, mode: 'race', level: 'easy' },
+        settings: { lang: 'pt', game: 'chess', target: 100, navalSize: 10, mode: 'race', level: 'easy', timers: {} },
+        clock: { seat: -1, deadline: null, left: null }, // turn timer
+        paused: false,
         game: null,
         result: null, // { winner: seat index | null, reason, points? }
         drawOffer: null, // seat index that offered a draw (chess, checkers)
@@ -1319,8 +1323,64 @@
     isDefaultName(name) { return /^(Bot|Jogador|Player) \d+$/.test(name); }
 
     changed() {
+      this.syncClock();
       this.seq += 1;
       this.onChange(this.state);
+    }
+
+    // ---------- Turn timer and pause ----------
+    get turnSeconds() {
+      const t = this.state.settings.timers[this.kind];
+      return t != null ? t : (DEFAULT_TIMER[this.kind] || 0);
+    }
+    // A new turn (the side to act changed) restarts the clock; anything else leaves it running.
+    syncClock() {
+      const c = this.state.clock, a = this.activeIndex(), secs = this.turnSeconds;
+      if (this.state.phase !== 'playing' || a < 0 || !secs) { c.seat = a; c.deadline = null; c.left = null; return; }
+      if (c.seat !== a || (c.deadline == null && c.left == null)) {
+        c.seat = a;
+        if (this.state.paused) { c.deadline = null; c.left = secs * 1000; } else { c.deadline = this.now() + secs * 1000; c.left = null; }
+      }
+    }
+    timeLeftMs() {
+      const c = this.state.clock;
+      if (c.deadline != null) return Math.max(0, c.deadline - this.now());
+      return c.left;
+    }
+    pause() {
+      if (this.state.phase !== 'playing' || this.state.paused) return false;
+      const c = this.state.clock;
+      if (c.deadline != null) { c.left = Math.max(0, c.deadline - this.now()); c.deadline = null; }
+      this.state.paused = true;
+      this.changed();
+      return true;
+    }
+    resume() {
+      if (!this.state.paused) return false;
+      const c = this.state.clock;
+      if (c.left != null) { c.deadline = this.now() + c.left; c.left = null; }
+      this.state.paused = false;
+      this.changed();
+      return true;
+    }
+    // Called by the main screen every second: an expired turn is played for the player (the bot's choice).
+    tick() {
+      const c = this.state.clock;
+      if (this.state.phase !== 'playing' || this.state.paused || c.deadline == null || this.now() < c.deadline) return false;
+      const a = this.activeSeat();
+      if (!a) return false;
+      this.state.lastTimeout = this.seatIndex(a.id);
+      let guard = 0;
+      while (this.activeSeat() === a && this.state.phase === 'playing' && guard++ < 12) {
+        const m = this.botMoveFor(this.seatIndex(a.id));
+        if (!m || !this.act(a.id, m)) break;
+      }
+      return true;
+    }
+    botMoveFor(i) {
+      const g = this.state.game;
+      if (PUZZLES[this.kind]) return PUZZLES[this.kind].bot(g.boards[g.mode === 'race' ? i : 0], this.random, true);
+      return MODULES[this.kind].bot(g, this.random);
     }
 
     getSeat(id) { return this.state.seats.find((s) => s.id === id) || null; }
@@ -1438,6 +1498,7 @@
       }
       if (TARGETS.includes(patch.target) && this.state.phase === 'lobby') this.state.settings.target = patch.target;
       if (Naval.SIZES.includes(patch.navalSize) && this.state.phase === 'lobby') this.state.settings.navalSize = patch.navalSize;
+      if (TIMER_OPTIONS.includes(patch.turnSeconds) && this.state.phase === 'lobby') this.state.settings.timers[this.kind] = patch.turnSeconds;
       if (MODES.includes(patch.mode) && this.state.phase === 'lobby' && (patch.mode === 'coop' || this.state.seats.length > 1)) { this.state.settings.mode = patch.mode; this.state.settings.modeBefore = null; }
       if (Minas.LEVELS[patch.level] && this.state.phase === 'lobby') this.state.settings.level = patch.level;
       this.changed();
@@ -1454,6 +1515,9 @@
       this.state.drawOffer = null;
       this.state.moves = 0;
       this.state.phase = 'playing';
+      this.state.paused = false;
+      this.state.clock = { seat: -1, deadline: null, left: null };
+      this.state.lastTimeout = null;
       this.changed();
       return true;
     }
@@ -1493,6 +1557,7 @@
       return !g.boards[0].done;
     }
     actPuzzle(seatId, move) {
+      if (this.state.paused) return false;
       const i = this.seatIndex(seatId);
       if (!this.canActPuzzle(i)) return false;
       const g = this.state.game, M = PUZZLES[this.kind], bi = g.mode === 'race' ? i : 0;
@@ -1540,6 +1605,7 @@
     // The single entry point for a move, from a phone or from the shared main screen.
     act(seatId, move) {
       if (PUZZLES[this.kind]) return this.actPuzzle(seatId, move);
+      if (this.state.paused) return false;
       if (!this.isActorsTurn(seatId)) return false;
       const M = MODULES[this.kind];
       const next = M.apply(this.state.game, move, this.random);
@@ -1565,7 +1631,7 @@
 
     // Dominoes: deal the next round after a round result (main screen, or any human seat).
     nextRound() {
-      if (this.kind !== 'dominoes' || this.state.phase !== 'playing') return false;
+      if (this.kind !== 'dominoes' || this.state.phase !== 'playing' || this.state.paused) return false;
       const n = Dominoes.nextRound(this.state.game, this.random);
       if (!n) return false;
       this.state.game = n;
@@ -1577,7 +1643,7 @@
 
     // Batalha naval setup: private, simultaneous, per seat (not turn-gated).
     fleet(seatId, a) {
-      if (this.kind !== 'naval' || this.state.phase !== 'playing' || !a || typeof a !== 'object') return false;
+      if (this.kind !== 'naval' || this.state.phase !== 'playing' || this.state.paused || !a || typeof a !== 'object') return false;
       const i = this.seatIndex(seatId);
       const op = { random: 'random', clear: 'clear', ready: 'ready', unready: 'unready', place: 'place' }[a.op];
       if (i < 0 || !op) return false;
@@ -1631,6 +1697,7 @@
 
     backToLobby() {
       this.state.phase = 'lobby';
+      this.state.paused = false;
       this.state.game = null;
       this.state.result = null;
       this.state.drawOffer = null;
@@ -1639,7 +1706,7 @@
 
     // Bots: called by the main screen on a timer, one move (or one backgammon step) per call.
     stepBot() {
-      if (this.state.phase !== 'playing') return false;
+      if (this.state.phase !== 'playing' || this.state.paused) return false;
       if (PUZZLES[this.kind]) {
         const g = this.state.game, M = PUZZLES[this.kind];
         let moved = false;
@@ -1708,7 +1775,8 @@
       if (!msg || typeof msg !== 'object' || typeof msg.type !== 'string') return false;
       const seat = this.getSeat(seatId);
       if (!seat || seat.isBot) return false;
-      const playing = this.state.phase === 'playing';
+      const playing = this.state.phase === 'playing' && !this.state.paused;
+      if (this.state.paused && msg.type !== 'HELLO') return false;
       switch (msg.type) {
         case 'HELLO':
           this.setSeatConnected(seatId, true);
@@ -1787,12 +1855,14 @@
         moves: mine && this.kind !== 'naval' && !PUZZLES[this.kind] ? this.legalMoves() : [], // naval: the phone derives open cells from the public grid
         fleet: this.kind === 'naval' && g && idx >= 0 ? clone(g.layouts[idx]) : null, // ONLY this seat's ships
         result: this.state.result,
-        drawOffer: this.state.drawOffer
+        drawOffer: this.state.drawOffer,
+        paused: this.state.paused,
+        timer: this.state.clock.seat >= 0 && this.turnSeconds && this.state.phase === 'playing' ? { total: this.turnSeconds, leftMs: this.timeLeftMs(), seat: this.state.clock.seat } : null
       };
     }
   }
 
   global.GameEngine = GameEngine;
   global.ClassicRules = { Chess, Checkers, Dominoes, Backgammon, Trilha, Naval, Minas, Resta1 };
-  global.GAME_LIMITS = { MAX_SEATS, NAME_MAX, SEATS, GAMES, TARGETS, MODES, LEVELS: Object.keys(Minas.LEVELS) };
+  global.GAME_LIMITS = { MAX_SEATS, NAME_MAX, SEATS, GAMES, TARGETS, TIMER_OPTIONS, MODES, LEVELS: Object.keys(Minas.LEVELS) };
 })(typeof window !== 'undefined' ? window : globalThis);

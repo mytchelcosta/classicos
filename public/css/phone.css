@@ -53,3 +53,16 @@
 .pboard-minas .mc { font-size: 15px; }
 .ship-chip { padding: 0 8px; }
 .ship-chip .shipart.icon { position: static; height: 22px; width: auto; filter: none; }
+
+.head-row { display: flex; align-items: center; gap: 8px; }
+.head-row .kicker { flex: 1 1 auto; margin: 0; }
+.help-btn { flex: 0 0 auto; width: var(--tap); height: var(--tap); border-radius: 50%; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); display: inline-flex; align-items: center; justify-content: center; }
+.p-tmr { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: var(--surface-2); font-weight: 800; }
+.p-tmr .ico { width: 18px; height: 18px; }
+.p-tmr.urgent { background: var(--red); color: #fff; }
+.paused-note { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-weight: 800; }
+.pboard.is-paused { opacity: .45; pointer-events: none; }
+.sheet { position: fixed; inset: 0; z-index: 30; display: flex; align-items: flex-end; background: rgba(8, 6, 4, .55); }
+.sheet-card { width: 100%; max-height: 80vh; overflow: auto; border-radius: 18px 18px 0 0; background: var(--surface); padding: 16px 18px 28px; }
+.sheet-card h2 { flex: 1 1 auto; font-size: 1.3rem; }
+.rules-list { margin: 10px 0 0; padding-left: 22px; display: grid; gap: 8px; line-height: 1.45; }
