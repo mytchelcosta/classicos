@@ -25,4 +25,6 @@ MIT License text: see https://opensource.org/license/mit
 Clássicos logo (assets/brand/logo-pt.svg, logo-en.svg, icon.svg)
   Letter outlines derived from Playfair Display and Plus Jakarta Sans — SIL Open Font License 1.1.
 
+Sound effects: synthesized live with Web Audio (js/sound.js); no audio files or samples.
+
 Chess pieces, boards, dominoes, dice and textures: drawn in SVG/CSS for this project (no third-party art).

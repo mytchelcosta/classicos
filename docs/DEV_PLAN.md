@@ -26,7 +26,8 @@ Site: https://classicos.pages.dev · rooms `CLS-XXXXXXXX` · storage prefix `cla
 7. **Tests:** per-game rules units (chess perft depths 1–3 on start + Kiwipete + EP/promo positions; checkers capture/max-capture/flying-king cases; domino blocking/scoring; backgammon bar/bear-off/forced-die cases), fuzz extended to every phone action in every game, domino hand secrecy, existing seat-key / keep-awake / overflow / screenshot checks.
 8. `docs/INSTRUCTIONS.md` rules in PT + EN.
 
-## M1c — motion and sound (next)
+## M1c — motion and sound
+Status: sound done (synth effects for all 8 games, `js/sound.js`, phone haptics). Motion still to do.
 Owner request (2026-12-09): plan animations and sounds for every game.
 
 **Ground rules**

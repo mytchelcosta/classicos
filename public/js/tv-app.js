@@ -53,6 +53,9 @@
   // Bots act on a timer so the table can follow along; dominoes rounds advance on their own.
   setInterval(() => {
     engine.tick();
+    const left = engine.state.phase === 'playing' && !engine.state.paused ? engine.timeLeftMs() : null;
+    if (left != null && left > 0 && left <= 5000) window.Sound.play('tick');
+    playEvents();
     updateTimer();
     engine.stepBot();
     const g = engine.state.game;
@@ -62,7 +65,21 @@
     }
   }, 1000);
 
+  // Sounds: the engine says what happened; a chime when the turn passes to a person.
+  let soundTurnKey = null;
+  function playEvents() {
+    const evs = engine.drainEvents();
+    evs.forEach((ev, i) => setTimeout(() => window.Sound.play(ev.name, ev.arg), i * 110));
+    const a = engine.activeSeat();
+    const key = a && engine.state.phase === 'playing' && !engine.state.paused ? `${a.id}:${engine.activeIndex()}` : null;
+    if (key && key !== soundTurnKey && !a.isBot && evs.every((e) => e.name !== 'start' && e.name !== 'shuffle')) {
+      setTimeout(() => window.Sound.play('turn'), evs.length * 110 + 250);
+    }
+    soundTurnKey = key;
+  }
+
   function onEngineChange() {
+    playEvents();
     if (engine.seq === ui.lastSeq) return;
     ui.lastSeq = engine.seq;
     clearSel();
@@ -126,11 +143,45 @@
     setTool('btn-pause', engine.state.paused ? 'play' : 'pause', tr(engine.state.paused ? 'btnResume' : 'btnPause'), engine.state.phase === 'playing');
     setTool('btn-lobby', 'home', tr('btnLobby'), inGame);
     setTool('btn-fullscreen', 'fullscreen', tr('btnFullscreen'), Boolean(document.documentElement.requestFullscreen));
+    setTool('btn-sound', window.Sound.muted ? 'volumeOff' : 'volumeOn', tr('soundTitle'));
     const th = document.getElementById('btn-theme');
     th.innerHTML = I(getTheme() === 'dark' ? 'moon' : 'sun');
     th.title = `${tr('theme')}: ${tr(getTheme() === 'dark' ? 'themeDark' : 'themeLight')}`;
     th.setAttribute('aria-label', th.title);
   }
+  // Sound panel (like Pista): mute toggle and effects volume.
+  let soundPanel = null;
+  function renderSoundPanel() {
+    if (!soundPanel) return;
+    const S = window.Sound;
+    soundPanel.innerHTML = `<p class="kicker">${tr('soundTitle')}</p>
+      <button type="button" class="btn wide" data-sound="mute">${I(S.muted ? 'volumeOff' : 'volumeOn')} ${tr(S.muted ? 'soundOn' : 'soundOff')}</button>
+      <label class="field-label" for="vol-sfx">${tr('soundVolume')}</label>
+      <input id="vol-sfx" type="range" min="0" max="100" value="${Math.round(S.volume * 100)}" ${S.muted ? 'disabled' : ''} />`;
+  }
+  document.getElementById('btn-sound').addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (soundPanel) { soundPanel.remove(); soundPanel = null; return; }
+    soundPanel = document.createElement('div');
+    soundPanel.className = 'sound-panel';
+    soundPanel.setAttribute('role', 'dialog');
+    soundPanel.setAttribute('aria-label', tr('soundTitle'));
+    document.body.appendChild(soundPanel);
+    renderSoundPanel();
+    const r = e.currentTarget.getBoundingClientRect();
+    soundPanel.style.top = `${Math.round(r.bottom + 8)}px`;
+    soundPanel.style.left = `${Math.round(Math.max(12, Math.min(window.innerWidth - soundPanel.offsetWidth - 12, r.right - soundPanel.offsetWidth)))}px`;
+  });
+  document.addEventListener('click', (e) => {
+    const m = e.target.closest('[data-sound="mute"]');
+    if (m) { window.Sound.toggleMute(); renderSoundPanel(); renderTools(); return; }
+    if (soundPanel && !e.target.closest('.sound-panel')) { soundPanel.remove(); soundPanel = null; }
+  });
+  document.addEventListener('input', (e) => { if (e.target.id === 'vol-sfx') window.Sound.setVolume(e.target.value / 100); });
+  document.addEventListener('change', (e) => { if (e.target.id === 'vol-sfx') window.Sound.play('move'); });
+  // Browsers only start audio after a gesture: unlock on the first tap or key.
+  ['pointerdown', 'keydown'].forEach((t) => document.addEventListener(t, () => window.Sound.init(), { once: true }));
+
   document.getElementById('btn-rules').addEventListener('click', () => openRules());
   document.getElementById('btn-qr').addEventListener('click', () => openQr());
   document.getElementById('btn-pause').addEventListener('click', () => (engine.state.paused ? engine.resume() : engine.pause()));
