@@ -17,6 +17,7 @@ Cross-project changes (relay, hub, standard, brand) are coordinated from the Par
 - `npm test`: rules, payload secrecy, i18n parity, local-server security, seat crypto.
 - `npm run test:fuzz`: hostile phone messages must be ignored and the state must stay valid.
 - `node tools/screens.js`: TV + phone screenshots with real phones, 0 page errors and 0 CSP violations.
+- `node tools/shared-screen.js`: every game playable on the main screen alone, private info behind the pass-and-play shield (run `PORT=3192 node server.js` first).
 - `node tools/seat-e2e.js`: seat keys end to end (run `PORT=3197 node server.js` first).
 
 ## Security rules

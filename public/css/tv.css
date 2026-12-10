@@ -242,3 +242,36 @@ body[data-phase='playing'] #app, body[data-phase='over'] #app { max-width: none;
   .board-wrap { width: min(100%, calc(100vh - 100px)); }
   .seas { margin: 0 auto; }
 }
+
+/* ---------- Pass-and-play privacy shield ---------- */
+.shield { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; padding: 16px; background: radial-gradient(circle at 50% 40%, #2a2219, #0d0b09 75%); }
+.shield-card { display: grid; gap: 12px; justify-items: center; text-align: center; width: min(520px, 100%); max-height: calc(100vh - 32px); overflow: auto; padding: 28px; border-radius: var(--r); background: var(--surface); border: 1px solid var(--brand); box-shadow: 0 24px 60px rgba(0,0,0,.55); }
+.shield-card.wide { width: min(720px, 100%); }
+.shield-card > .ico { width: 44px; height: 44px; color: var(--brand-2); }
+.shield-card h2 { font-size: clamp(1.4rem, 3vw, 2.1rem); }
+.shield-card .fleet-ed { width: min(520px, 100%); display: grid; gap: 10px; }
+.shield-card .hand .dm { width: 52px; height: 104px; }
+.fleet-ed .ship-chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.fleet-ed .ship-chip { padding: 0 8px; }
+.fleet-ed .ship-chip .shipart.icon { position: static; height: 22px; width: auto; filter: none; }
+.fleet-ed .ship-chip.on { border-color: var(--brand); box-shadow: inset 0 0 0 2px var(--brand); }
+.fleet-ed .ship-chip.done { opacity: .5; }
+.fleet-ed .ship-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--brand); }
+.fleet-ed .ship-tools .muted { flex: 1 1 100%; font-weight: 700; }
+.fleet-ed .btn .ico { width: 18px; height: 18px; vertical-align: -3px; }
+.fleet-ed .cta.wide, .fleet-ed .btn.wide { width: 100%; }
+.p-toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 10px 16px; border-radius: 12px; background: var(--ink); color: var(--bg); font-weight: 800; z-index: 60; }
+.topbar { z-index: 35; }
+.shield { padding-top: 84px; }
+.shield-card { max-height: calc(100vh - 100px); padding: 20px 24px; gap: 10px; }
+.shield-card .fleet-ed { width: min(520px, 100%, calc(100vh - 380px)); min-width: 260px; }
+.shield-card h2 { font-size: clamp(1.3rem, 2.4vw, 1.8rem); }
+.shield-card > p { margin: 0; }
+@media (min-width: 900px) {
+  .shield-card.wide:has(.fleet-ed) { width: min(1040px, 100%); }
+  .shield-card .fleet-ed { width: 100%; grid-template-columns: minmax(0, min(560px, calc(100vh - 290px))) minmax(240px, 300px); justify-content: center; align-content: start; column-gap: 20px; }
+  .shield-card .fleet-ed > .sea { grid-row: 1 / span 4; }
+  .shield-card .fleet-ed > :not(.sea) { grid-column: 2; align-self: start; }
+  .shield-card .fleet-ed .ship-chips { justify-content: flex-start; }
+  .shield-card .fleet-ed .row { flex-direction: column; align-items: stretch; }
+}
