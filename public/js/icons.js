@@ -16,6 +16,8 @@
     handshake: 'M7 11 3 15l4 4M17 13l4-4-4-4M3 15h12M21 9H9',
     clock: 'M12 7v5l3 2M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0',
     close: 'M6 6l12 12M18 6 6 18',
+    rotate: 'M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7',
+    trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
     tap: 'M9 11V5a2 2 0 0 1 4 0v6M13 10a2 2 0 0 1 4 0v2M17 11a2 2 0 0 1 4 0v3a7 7 0 0 1-7 7h-1a7 7 0 0 1-5.6-2.8L4 15a2 2 0 0 1 3-2.5L9 15'
   };
   function icon(name, cls) {

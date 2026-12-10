@@ -119,7 +119,7 @@ for (const kind of sb.GAME_LIMITS.GAMES) {
       if (r < 0.08) msg = pick(JUNK);
       else if (r < 0.45 && (e.kind === 'minas' || e.kind === 'resta1')) { const h = pick(e.state.seats); msg = legalAsMessage(e, h.id); if (msg && rnd() < 0.5) { sent++; e.handleSeatAction(h.id, msg); msg = null; } }
       else if (r < 0.45 && active && !active.isBot) { msg = legalAsMessage(e, active.id); if (rnd() < 0.5) { sent++; e.handleSeatAction(active.id, msg); msg = null; } }
-      else msg = { type: pick(TYPES), op: pick(['random', 'ready', 'place', 'clear', 'unready', 'boom', null]), ship: pick([0, 1, 4, 30, -1, '2']), cell: int(-3, 910), dir: pick(['h', 'v', 'x']), name: pick(JUNK.concat(['Ana'])), accept: pick([true, false, 'yes', 1]), move: junkMove() };
+      else msg = { type: pick(TYPES), op: pick(['random', 'ready', 'place', 'remove', 'clear', 'unready', 'boom', null]), ship: pick([0, 1, 4, 30, -1, '2']), cell: int(-3, 910), dir: pick(['h', 'v', 'x']), name: pick(JUNK.concat(['Ana'])), accept: pick([true, false, 'yes', 1]), move: junkMove() };
       if (msg !== null) {
         const before = JSON.stringify(e.state.game);
         sent++;
