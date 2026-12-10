@@ -1299,6 +1299,7 @@
       this.onChange = onChange || (() => {});
       this.random = random || Math.random;
       this.now = now || (() => Date.now());
+      this.events = []; // sound/feedback events for the main screen: { name, arg }
       this.seq = 0;
       this.state = {
         phase: 'lobby', // 'lobby' | 'playing' | 'over'
@@ -1322,6 +1323,46 @@
       return `${isBot ? 'Bot' : en ? 'Player' : 'Jogador'} ${n}`;
     }
     isDefaultName(name) { return /^(Bot|Jogador|Player) \d+$/.test(name); }
+
+    emit(name, arg) { this.events.push({ name, arg }); if (this.events.length > 20) this.events.shift(); }
+    drainEvents() { const e = this.events; this.events = []; return e; }
+    // Turn one applied move into feedback events (sounds), per game.
+    moveFx(prev, next, move) {
+      const l = next.last || {};
+      switch (this.kind) {
+        case 'chess':
+          if (l.promo) this.emit('promote');
+          else if (l.flag === 'O-O' || l.flag === 'O-O-O') this.emit('castle');
+          else if (l.capture) this.emit('capture');
+          else this.emit('move');
+          if (l.check) this.emit('check');
+          break;
+        case 'checkers':
+          if (l.caps && l.caps.length) this.emit('jump', l.caps.length); else this.emit('stone');
+          if (l.promoted) this.emit('crown');
+          break;
+        case 'trilha':
+          this.emit(move.type === 'remove' ? 'remove' : move.type === 'place' ? 'place' : 'move');
+          if (next.remove) this.emit('mill');
+          break;
+        case 'dominoes':
+          this.emit(move.type === 'draw' ? 'drawTile' : move.type === 'pass' ? 'knock' : 'clack');
+          if (next.roundResult && !prev.roundResult) this.emit('round');
+          break;
+        case 'backgammon': {
+          if (move.type === 'roll') { this.emit('dice'); if (next.noMoves) this.emit('noMoves'); break; }
+          const steps = next.steps && next.steps.length ? next.steps : (next.last && next.last.steps) || [];
+          const st = steps[steps.length - 1] || {};
+          this.emit(st.hit ? 'hit' : st.to === 'off' ? 'bearOff' : 'checker');
+          break;
+        }
+        case 'naval':
+          this.emit('fire');
+          this.emit({ miss: 'splash', hit: 'boom', sunk: 'sunk', out: 'fleetOut' }[l.result] || 'splash');
+          break;
+        default:
+      }
+    }
 
     changed() {
       this.syncClock();
@@ -1353,6 +1394,7 @@
       const c = this.state.clock;
       if (c.deadline != null) { c.left = Math.max(0, c.deadline - this.now()); c.deadline = null; }
       this.state.paused = true;
+      this.emit('pause');
       this.changed();
       return true;
     }
@@ -1361,6 +1403,7 @@
       const c = this.state.clock;
       if (c.left != null) { c.deadline = this.now() + c.left; c.left = null; }
       this.state.paused = false;
+      this.emit('resume');
       this.changed();
       return true;
     }
@@ -1371,6 +1414,7 @@
       const a = this.activeSeat();
       if (!a) return false;
       this.state.lastTimeout = this.seatIndex(a.id);
+      this.emit('timeout');
       let guard = 0;
       while (this.activeSeat() === a && this.state.phase === 'playing' && guard++ < 12) {
         const m = this.botMoveFor(this.seatIndex(a.id));
@@ -1516,6 +1560,7 @@
       this.state.drawOffer = null;
       this.state.moves = 0;
       this.state.phase = 'playing';
+      this.emit(this.kind === 'dominoes' ? 'shuffle' : 'start');
       this.state.paused = false;
       this.state.clock = { seat: -1, deadline: null, left: null };
       this.state.lastTimeout = null;
@@ -1569,6 +1614,12 @@
       g.boards[bi] = b;
       g.last = { seat: i, move, result: res.result };
       if (this.kind === 'minas') g.score[i] += Math.max(0, Minas.revealed(b) - before);
+      if (this.kind === 'minas') {
+        if (move.type === 'flag') this.emit('flag');
+        else if (res.result === 'boom') this.emit('explode');
+        else if (res.result === 'cleared') this.emit('cleared');
+        else this.emit('dig', Minas.revealed(b) - before);
+      } else this.emit(res.result === 'solved' ? 'solved' : res.result === 'stuck' ? 'stuck' : 'peg');
       this.state.moves += 1;
       if (g.mode === 'race') {
         if (b.done) g.times[i] = this.now() - g.start;
@@ -1609,8 +1660,10 @@
       if (this.state.paused) return false;
       if (!this.isActorsTurn(seatId)) return false;
       const M = MODULES[this.kind];
+      const prev = this.state.game;
       const next = M.apply(this.state.game, move, this.random);
       if (!next) return false;
+      this.moveFx(prev, next, move);
       this.state.game = next;
       this.state.moves += 1;
       this.state.drawOffer = null;
@@ -1625,6 +1678,8 @@
     }
 
     finish(result) {
+      const good = result.reason === 'cleared' || result.reason === 'solved';
+      this.emit(result.team ? (good ? 'win' : 'lose') : result.winner == null ? 'draw' : 'win');
       this.state.result = result;
       this.state.phase = 'over';
       this.state.drawOffer = null;
@@ -1635,6 +1690,7 @@
       if (this.kind !== 'dominoes' || this.state.phase !== 'playing' || this.state.paused) return false;
       const n = Dominoes.nextRound(this.state.game, this.random);
       if (!n) return false;
+      this.emit('shuffle');
       this.state.game = n;
       this.changed();
       return true;
@@ -1660,6 +1716,8 @@
       }
       const next = Naval.setupAction(this.state.game, i, act, this.random);
       if (!next) return false;
+      if (op === 'ready') this.emit(next.phase === 'battle' ? 'start' : 'ready');
+      if (op === 'place') this.emit('checker');
       this.state.game = next;
       this.changed();
       return true;

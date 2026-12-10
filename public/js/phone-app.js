@@ -27,6 +27,17 @@
   let state = null;
   const ui = { seq: -1, sel: null, path: [], promo: null, tileSel: null, armed: null, ship: null, dir: 'h', target: null, aim: null, win: { x: 0, y: 0 }, flag: false };
   let timerEnd = null;
+  // Haptics: a tap on your turn, a double pulse when your own fleet takes a hit.
+  function buzz(was, now) {
+    if (!navigator.vibrate || !was) return;
+    try {
+      if (now.isMyTurn && !was.isMyTurn && now.phase === 'playing') navigator.vibrate(40);
+      if (now.kind === 'naval' && was.view && now.view && was.view.shots && now.view.shots) {
+        const a = was.view.shots[now.mySide] || '', b = now.view.shots[now.mySide] || '';
+        if ((b.match(/x/g) || []).length > (a.match(/x/g) || []).length) navigator.vibrate([60, 40, 60]);
+      }
+    } catch (_) {}
+  }
   const tr = (k, v) => t(k, v, (state && state.lang) || getLang());
 
   document.getElementById('p-reload').addEventListener('click', () => window.location.reload());
@@ -41,7 +52,9 @@
     seatKey,
     onStatusChange: (on) => dot.classList.toggle('on', on),
     onHostMessage: (payload) => {
+      const was = state;
       state = payload;
+      buzz(was, payload);
       timerEnd = payload.timer && payload.timer.leftMs != null && !payload.paused ? Date.now() + payload.timer.leftMs : null;
       if (payload.lang) setLang(payload.lang);
       if (payload.seq !== ui.seq) { ui.seq = payload.seq; ui.sel = null; ui.path = []; ui.promo = null; ui.tileSel = null; ui.armed = null; ui.aim = null; if (!(payload.kind === 'naval' && payload.view && payload.view.phase === 'setup')) ui.ship = null; }

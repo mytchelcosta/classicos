@@ -275,3 +275,8 @@ body[data-phase='playing'] #app, body[data-phase='over'] #app { max-width: none;
   .shield-card .fleet-ed .ship-chips { justify-content: flex-start; }
   .shield-card .fleet-ed .row { flex-direction: column; align-items: stretch; }
 }
+
+/* Sound panel (header speaker button) */
+.sound-panel { position: fixed; z-index: 45; width: 260px; display: grid; gap: 10px; padding: 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 16px 40px rgba(0,0,0,.45); }
+.sound-panel .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; }
+.sound-panel input[type=range] { width: 100%; accent-color: var(--brand); }
