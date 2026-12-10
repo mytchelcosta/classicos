@@ -212,3 +212,11 @@ button.r1 { cursor: pointer; }
 .shipart .sh-wake { fill: none; stroke: rgba(235, 248, 255, .55); stroke-width: 5; stroke-linecap: round; }
 .shipart .sh-foam { fill: rgba(235, 248, 255, .35); }
 .shipart.wreck .sh-wake, .shipart.wreck .sh-foam { display: none; }
+
+/* Fleet editor (phone setup): drag ships, tap to select, live fit preview */
+.sea.setup .sea-in { touch-action: none; }
+.shipart.picked { filter: drop-shadow(0 0 4px #ffd36b) drop-shadow(0 0 2px #ffd36b); }
+.shipart.dragging { opacity: .25; }
+.nc.pv { background: rgba(255, 211, 107, .55) !important; }
+.nc.pv.bad { background: rgba(194, 70, 60, .6) !important; }
+:root[data-fx='lite'] .shipart.picked { outline: 2px solid #ffd36b; }

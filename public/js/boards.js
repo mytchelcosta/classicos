@@ -301,8 +301,8 @@
     const inWin = (cs) => cs.some((c) => { const r = Math.floor(c / n), cc = c % n; return r >= y0 && r < y0 + w && cc >= x0 && cc < x0 + w; });
     const sunk = (o.sunk || []).filter(inWin).map((cs) => shipSprite(cs, n, x0, y0, w, 'wreck')).join('');
     const sunkKeys = new Set((o.sunk || []).map((cs) => cs.join(',')));
-    const own = (o.ships || []).filter((cs) => cs && inWin(cs) && !sunkKeys.has(cs.join(','))).map((cs) => shipSprite(cs, n, x0, y0, w, 'own')).join('');
-    return `<div class="sea${o.interactive ? ' live' : ''}"><div class="sea-in" style="--n:${w}"><div class="sea-paint"></div>${own}${sunk}<div class="sea-grid">${cells}</div>${fx}</div></div>`;
+    const own = (o.ships || []).map((cs, i) => (cs && inWin(cs) && !sunkKeys.has(cs.join(',')) ? shipSprite(cs, n, x0, y0, w, `own${o.selShip === i ? ' picked' : ''}" data-ship-art="${i}`) : '')).join('');
+    return `<div class="sea${o.interactive ? ' live' : ''}${o.setup ? ' setup' : ''}"><div class="sea-in" style="--n:${w}"><div class="sea-paint"></div>${own}${sunk}<div class="sea-grid">${cells}</div>${fx}</div></div>`;
   }
 
   // ---------- Campo minado ----------
@@ -360,6 +360,32 @@
 
   // ---------- Move pickers (tap-to-select logic shared by main screen and phones) ----------
   const Pick = {
+    // Naval placement (mirrors the engine's rules: on the board, no overlap, no touching).
+    navCells(n, cell, len, dir) {
+      const r = Math.floor(cell / n), c = cell % n, out = [];
+      for (let k = 0; k < len; k++) {
+        const rr = dir === 'v' ? r + k : r, cc = dir === 'v' ? c : c + k;
+        if (rr < 0 || cc < 0 || rr >= n || cc >= n) return null;
+        out.push(rr * n + cc);
+      }
+      return out;
+    },
+    navFits(n, ships, cells, skip) {
+      if (!cells) return false;
+      const block = new Set();
+      ships.forEach((cs, i) => {
+        if (!cs || i === skip) return;
+        for (const x of cs) {
+          const r = Math.floor(x / n), c = x % n;
+          for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+            const rr = r + dr, cc = c + dc;
+            if (rr >= 0 && rr < n && cc >= 0 && cc < n) block.add(rr * n + cc);
+          }
+        }
+      });
+      return cells.every((x) => !block.has(x));
+    },
+    navDir(cells, n) { return cells && cells.length > 1 && cells[1] - cells[0] === n ? 'v' : 'h'; },
     r1Moves,
     // Trilha steps: place / move / remove.
     trTargets(moves, sel) {

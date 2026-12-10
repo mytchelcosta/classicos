@@ -151,6 +151,14 @@ console.log('✔ trilha: placing, mills and protected pieces, removal, adjacent 
   assert(!Naval.setupAction(g, 0, { type: 'place', ship: 1, cell: 9, dir: 'h' }), 'ships may not touch diagonally');
   assert(!Naval.setupAction(g, 0, { type: 'place', ship: 1, cell: 6, dir: 'h' }), 'ships must stay on the board');
   assert(Naval.setupAction(g, 0, { type: 'place', ship: 1, cell: 16, dir: 'v' }), 'a clear spot is fine');
+  // Move a placed ship, rotate it, remove just that one.
+  let ed = Naval.setupAction(g, 0, { type: 'place', ship: 0, cell: 32, dir: 'h' });
+  same(ed.layouts[0][0].cells, [32, 33, 34, 35], 'moved');
+  ed = Naval.setupAction(ed, 0, { type: 'place', ship: 0, cell: 32, dir: 'v' });
+  same(ed.layouts[0][0].cells, [32, 40, 48, 56], 'rotated in place');
+  ed = Naval.setupAction(ed, 0, { type: 'remove', ship: 0 });
+  assert.strictEqual(ed.layouts[0][0], null, 'removed');
+  assert(!Naval.setupAction(ed, 0, { type: 'remove', ship: 0 }), 'nothing to remove');
   for (let p = 0; p < 3; p++) { g = Naval.setupAction(g, p, { type: 'random' }, Math.random); g = Naval.setupAction(g, p, { type: 'ready' }); }
   assert.strictEqual(g.phase, 'battle');
   // Shoot seat 1's ship cell by cell.

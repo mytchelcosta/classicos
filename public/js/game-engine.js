@@ -1035,6 +1035,7 @@
       switch (a.type) {
         case 'random': n.layouts[seat] = randomLayout(n.size, n.fleet, rng); if (!n.layouts[seat]) return null; break;
         case 'clear': n.layouts[seat] = n.fleet.map(() => null); break;
+        case 'remove': if (!Number.isInteger(a.ship) || a.ship < 0 || a.ship >= n.fleet.length || !L[a.ship]) return null; L[a.ship] = null; break;
         case 'place': {
           if (!Number.isInteger(a.ship) || a.ship < 0 || a.ship >= n.fleet.length) return null;
           const cells = shipCells(n.size, a.cell, n.fleet[a.ship], a.dir);
@@ -1645,9 +1646,13 @@
     fleet(seatId, a) {
       if (this.kind !== 'naval' || this.state.phase !== 'playing' || this.state.paused || !a || typeof a !== 'object') return false;
       const i = this.seatIndex(seatId);
-      const op = { random: 'random', clear: 'clear', ready: 'ready', unready: 'unready', place: 'place' }[a.op];
+      const op = { random: 'random', clear: 'clear', ready: 'ready', unready: 'unready', place: 'place', remove: 'remove' }[a.op];
       if (i < 0 || !op) return false;
       const act = { type: op };
+      if (op === 'remove') {
+        if (!isInt(a.ship, 0, 20)) return false;
+        act.ship = a.ship;
+      }
       if (op === 'place') {
         const n = this.state.game.size;
         if (!isInt(a.ship, 0, 20) || !isInt(a.cell, 0, n * n - 1) || (a.dir !== 'h' && a.dir !== 'v')) return false;
