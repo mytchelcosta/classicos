@@ -72,10 +72,10 @@ const base = `http://localhost:${PORT}`;
             const t = ph.locator('.r1.tgt').first();
             if (await t.count()) await t.click();
           } else if (game === 'naval') {
-            await ph.click('[data-act="frandom"]');
+            await ph.click('[data-fe="random"]');
             await ph.waitForTimeout(500);
             await ph.screenshot({ path: `${OUT}/phone-${game}-setup-${theme}.png`, fullPage: true });
-            await ph.click('[data-act="fready"]');
+            await ph.click('[data-fe="ready"]');
             await ph.waitForTimeout(500);
           } else if (game === 'trilha') {
             const hit = ph.locator('.tr-board .hit').first();

@@ -155,7 +155,7 @@
   function openRules() {
     const k = engine.kind;
     const items = tr(`rules_${k}`).split('|').map((x) => `<li>${esc(x)}</li>`).join('');
-    openModal(`${tr('btnRules')}: ${tr(GAME_KEYS[k])}`, `<ol class="rules-list">${items}</ol><p class="muted small">${tr('timerHint')}</p>`);
+    openModal(`${tr('btnRules')}: ${tr(GAME_KEYS[k])}`, `<ol class="rules-list">${items}</ol><p class="muted small">${tr('sharedNote')}</p><p class="muted small">${tr('timerHint')}</p>`);
   }
   function openQr() {
     const humans = engine.state.seats.filter((s) => !s.isBot);
@@ -586,10 +586,75 @@
     };
     const flagBtn = engine.kind === 'minas' && can ? `<div class="row center"><div class="seg"><button type="button" class="${ui.flag ? '' : 'active'}" data-act="dig">${tr('digMode')}</button><button type="button" class="${ui.flag ? 'active' : ''}" data-act="flag">${tr('flagMode')}</button></div></div>` : '';
     if (g.mode === 'race' && st.seats.length > 1) {
-      return `<div class="seas seas-${st.seats.length}">${v.boards.map((b, i) => `<div class="sea-box"><div class="sea-head"><span class="pc-name">${esc(st.seats[i].name)}</span><span class="muted small">${b.done ? tr(b.done) : ''}</span></div>${one(b, false)}</div>`).join('')}</div>`;
+      const raceFlag = engine.kind === 'minas' && st.seats.some((s, i) => !s.isBot && !s.connected && !v.boards[i].done)
+        ? `<div class="row center"><div class="seg"><button type="button" class="${ui.flag ? '' : 'active'}" data-act="dig">${tr('digMode')}</button><button type="button" class="${ui.flag ? 'active' : ''}" data-act="flag">${tr('flagMode')}</button></div></div>` : '';
+      return `<div class="seas seas-${st.seats.length}">${v.boards.map((b, i) => {
+        const s = st.seats[i], live = !s.isBot && !s.connected && !b.done; // phoneless players race right here
+        return `<div class="sea-box ${live ? 'turn' : ''}" data-seat="${s.id}"><div class="sea-head"><span class="pc-name">${esc(s.name)}</span><span class="muted small">${b.done ? tr(b.done) : ''}</span></div>${one(b, live)}</div>`;
+      }).join('')}</div>${raceFlag}`;
     }
     return `<div class="board-wrap ${engine.kind}">${one(v.boards[0], Boolean(can))}${flagBtn}</div>`;
   }
+
+  // ---------- Pass-and-play privacy shield (house pattern from Pista) ----------
+  // Private info for a human seat with no phone connected shows only after that player
+  // takes the screen ("Sou X"); everyone else looks away. Phones never need it.
+  function shieldTarget() {
+    const st = engine.state, g = st.game;
+    if (st.phase !== 'playing' || st.paused || !g) return null;
+    if (engine.kind === 'naval' && g.phase === 'setup') {
+      const i = st.seats.findIndex((s, k) => !s.isBot && !s.connected && !g.ready[k]);
+      return i >= 0 ? { kind: 'fleet', seat: st.seats[i], idx: i, key: `fleet:${st.seats[i].id}` } : null;
+    }
+    if (engine.kind === 'dominoes' && !g.roundResult) {
+      const a = engine.activeSeat();
+      if (a && !a.isBot && !a.connected) return { kind: 'hand', seat: a, idx: engine.seatIndex(a.id), key: `hand:${a.id}:${g.round}:${g.line.length}:${g.passes}` };
+    }
+    return null;
+  }
+  function shieldHtml() {
+    const sh = shieldTarget();
+    if (!sh) return '';
+    const I = window.Icons.icon, name = sh.seat.name;
+    if (ui.shieldKey !== sh.key) {
+      return `<div class="shield"><div class="shield-card">${I('eye')}<h2>${esc(tr('shieldPassTo', { name }))}</h2><p class="muted">${tr('shieldLookAway')}</p>
+        <button type="button" class="cta" data-act="shield-open">${esc(tr('shieldIAm', { name }))}</button></div></div>`;
+    }
+    let body = '';
+    if (sh.kind === 'fleet') body = `<h2>${esc(tr('shieldFleetTitle', { name }))}</h2><p class="muted">${tr('fleetHint')}</p>${tvFleet.html()}`;
+    else {
+      const g = engine.state.game, ms = engine.legalMoves();
+      const playable = new Set(ms.filter((m) => m.type === 'play').map((m) => m.tile));
+      const tiles = g.hands[sh.idx].map((tl) => {
+        const k = `${tl[0]}-${tl[1]}`;
+        const cls = ui.tileSel === k ? 'sel' : playable.has(k) ? 'can' : 'no';
+        return `<button type="button" class="tile-btn" data-tile="${k}" ${playable.has(k) ? '' : 'disabled'}>${B.tile(tl[0], tl[1], { vertical: true, cls })}</button>`;
+      }).join('');
+      let sides = '';
+      if (ui.tileSel) {
+        const opts = ms.filter((m) => m.type === 'play' && m.tile === ui.tileSel);
+        sides = `<div class="row center">${opts.map((m) => `<button type="button" class="btn" data-side="${m.side}">${tr(m.side === 'L' ? 'playLeft' : 'playRight')}</button>`).join('')}</div>`;
+      }
+      const ends = g.line.length ? `<p class="muted">${tr('leftEnd')}: <b>${g.line[0][0]}</b> · ${tr('rightEnd')}: <b>${g.line[g.line.length - 1][1]}</b></p>` : '';
+      body = `<h2>${esc(tr('handOf', { name }))}</h2>${ends}<div class="hand">${tiles}</div>${sides}
+        <div class="row center">${ms[0] && ms[0].type === 'draw' ? `<button type="button" class="cta" data-act="drawtile">${tr('drawTile')}</button>` : ''}${ms[0] && ms[0].type === 'pass' ? `<button type="button" class="cta" data-act="pass">${tr('pass')}</button>` : ''}</div>`;
+    }
+    return `<div class="shield open"><div class="shield-card wide">${body}<button type="button" class="cta wide" data-act="shield-hide">${tr('shieldHide')}</button></div></div>`;
+  }
+  // The main screen's own fleet editor, for whoever holds the shield.
+  const tvFleet = window.FleetEditor({
+    root: app,
+    tr,
+    get: () => {
+      const sh = shieldTarget();
+      if (!sh || sh.kind !== 'fleet' || ui.shieldKey !== sh.key) return null;
+      const g = engine.state.game;
+      return { n: g.size, fleet: g.fleet, ships: g.layouts[sh.idx].map((x) => (x ? x.cells : null)), ready: g.ready[sh.idx] };
+    },
+    send: (op) => { const sh = shieldTarget(); if (sh) engine.fleet(sh.seat.id, op); },
+    rerender: () => render(),
+    flash: (m) => toast(m)
+  });
 
   function stageBackgammon() {
     const v = engine.publicView();
@@ -611,29 +676,7 @@
     const actor = localActor();
     const lastIdx = g.last && g.last.type === 'play' ? (g.last.side === 'L' ? 0 : g.line.length - 1) : -1;
     const line = g.line.length ? B.dominoLine(g.line, { units: window.innerWidth < 600 ? 12 : 20, lastIdx }) : `<p class="empty">${tr('emptyLine')}</p>`;
-    let hand = '';
-    if (actor && !g.roundResult) {
-      const idx = engine.seatIndex(actor.id);
-      const ms = engine.legalMoves();
-      if (ui.reveal) {
-        const playable = new Set(ms.filter((m) => m.type === 'play').map((m) => m.tile));
-        const tiles = g.hands[idx].map((tl) => {
-          const k = `${tl[0]}-${tl[1]}`;
-          const cls = ui.tileSel === k ? 'sel' : playable.has(k) ? 'can' : 'no';
-          return `<button type="button" class="tile-btn" data-tile="${k}" ${playable.has(k) ? '' : 'disabled'}>${B.tile(tl[0], tl[1], { vertical: true, cls })}</button>`;
-        }).join('');
-        let sides = '';
-        if (ui.tileSel) {
-          const opts = ms.filter((m) => m.type === 'play' && m.tile === ui.tileSel);
-          sides = `<div class="row center">${opts.map((m) => `<button type="button" class="btn" data-side="${m.side}">${tr(m.side === 'L' ? 'playLeft' : 'playRight')}</button>`).join('')}</div>`;
-        }
-        hand = `<div class="hand-tray"><p class="kicker">${esc(tr('handOf', { name: actor.name }))}</p><div class="hand">${tiles}</div>${sides}
-          <div class="row center">${ms[0].type === 'draw' ? `<button type="button" class="cta" data-act="drawtile">${tr('drawTile')}</button>` : ''}${ms[0].type === 'pass' ? `<button type="button" class="cta" data-act="pass">${tr('pass')}</button>` : ''}
-          <button type="button" class="btn" data-act="hide">${tr('hideHand')}</button></div></div>`;
-      } else {
-        hand = `<div class="hand-tray"><button type="button" class="btn" data-act="reveal">${tr('showHand')}</button></div>`;
-      }
-    }
+    const hand = '';
     let round = '';
     if (g.roundResult && engine.state.phase === 'playing') {
       const r = g.roundResult, seats = engine.state.seats;
@@ -657,7 +700,7 @@
       : [1 - near, near].map((i) => playerCard(st.seats[i], i)).join(''); // far side first, like the board
     app.innerHTML = `
       <section class="table table-${engine.kind}">
-        <div class="stage">${stage}${overOverlay()}${pauseOverlay()}</div>
+        <div class="stage">${stage}${overOverlay()}${pauseOverlay()}</div>${shieldHtml()}
         <aside class="side">
           <p class="kicker">${tr(GAME_KEYS[engine.kind])}</p>
           <div class="turn-row"><h2 class="turn-h">${st.phase === 'over' ? tr('gameOver') : a ? esc(tr('turnOf', { name: a.name })) : PUZZLE(engine.kind) ? tr(MODE_KEYS[st.game.mode]) : tr('roundOver')}</h2>${timerRing()}</div>
@@ -743,11 +786,13 @@
     const cellEl = e.target.closest('[data-cell]');
     const holeEl = e.target.closest('[data-hole]');
     if (cellEl || holeEl) {
-      const who = puzzleActor();
+      const box = (cellEl || holeEl).closest('[data-seat]');
+      const who = box ? engine.getSeat(box.dataset.seat) : puzzleActor();
       if (!who) return;
       if (cellEl) { engine.act(who.id, { type: ui.flag ? 'flag' : 'reveal', cell: Number(cellEl.dataset.cell) }); return; }
       const h = Number(holeEl.dataset.hole);
       const b = engine.publicView().boards[engine.state.game.mode === 'race' ? engine.seatIndex(who.id) : 0];
+      if (box && ui.selSeat !== who.id) { ui.selSeat = who.id; ui.sel = null; }
       const ms = B.Pick.r1Moves(b.pegs);
       if (ui.sel != null && ms.some((m) => m.from === ui.sel && m.to === h)) { engine.act(who.id, { from: ui.sel, to: h }); return; }
       ui.sel = ms.some((m) => m.from === h) && ui.sel !== h ? h : null;
@@ -762,6 +807,8 @@
       case 'lobby': engine.backToLobby(); break;
       case 'ovmin': ui.ovMin = true; render(); break;
       case 'rules': openRules(); break;
+      case 'shield-open': { const sh = shieldTarget(); ui.shieldKey = sh ? sh.key : null; render(); break; }
+      case 'shield-hide': ui.shieldKey = null; ui.tileSel = null; render(); break;
       case 'resume': engine.resume(); break;
       case 'ovmax': ui.ovMin = false; render(); break;
       case 'rematch': engine.rematch(); break;

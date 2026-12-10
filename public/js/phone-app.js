@@ -176,21 +176,7 @@
   function boardNaval() {
     const s = state, v = s.view, n = v.size, me = s.mySide;
     const myShips = (s.fleet || []).map((x) => (x ? x.cells : null));
-    if (v.phase === 'setup') {
-      const ready = v.ready[me];
-      if (ui.ship != null && ui.ship >= v.fleet.length) ui.ship = null;
-      if (ui.ship == null && !ready) { const free = myShips.findIndex((x) => !x); ui.ship = free >= 0 ? free : null; }
-      const sel = ui.ship, selPlaced = sel != null && myShips[sel];
-      const chips = v.fleet.map((len, i) => `<button type="button" class="btn ship-chip ${sel === i ? 'on' : ''} ${myShips[i] ? 'done' : ''}" data-ship="${i}" ${ready ? 'disabled' : ''} aria-label="${tr('shipLen', { n: len })}">${B.shipIcon(len)}</button>`).join('');
-      const all = myShips.every(Boolean);
-      const I = window.Icons.icon;
-      const tools = ready ? '' : selPlaced
-        ? `<div class="ship-tools"><span class="muted small">${tr('shipLen', { n: v.fleet[sel] })}</span><button type="button" class="btn" data-act="srotate">${I('rotate')} ${tr('shipRotate')}</button><button type="button" class="btn danger" data-act="sremove">${I('trash')} ${tr('shipRemove')}</button><button type="button" class="btn" data-act="sdone">${tr('shipDone')}</button></div>`
-        : `<div class="row"><button type="button" class="btn" data-act="rotate">${I('rotate')} ${tr(ui.dir === 'h' ? 'horizontal' : 'vertical')}</button><button type="button" class="btn" data-act="frandom">${tr('fleetRandom')}</button><button type="button" class="btn" data-act="fclear">${tr('fleetClear')}</button></div>`;
-      return `${B.navalGrid(n, { ships: myShips, interactive: !ready, setup: !ready, selShip: selPlaced ? sel : -1 })}
-        ${ready ? '' : `<div class="ship-chips">${chips}</div>${tools}`}
-        ${ready ? `<button type="button" class="btn wide" data-act="funready">${tr('fleetEdit')}</button>` : `<button type="button" class="cta wide" data-act="fready" ${all ? '' : 'disabled'}>${tr('fleetReady')}</button>`}`;
-    }
+    if (v.phase === 'setup') return fleetEd.html();
     const opps = s.players.map((p, i) => i).filter((i) => i !== me && v.alive[i]);
     if (ui.target == null || !opps.includes(ui.target)) ui.target = opps[0];
     const t = ui.target;
@@ -369,100 +355,16 @@
     render();
   }
 
-  // ---------- Fleet editor: drag ships from the tray or the sea, tap to select / place ----------
-  const drag = { on: false, moved: false, ship: null, grab: 0, dir: 'h', x: 0, y: 0, anchor: null, ok: false, justDropped: false };
-  const myShips = () => (state && state.fleet ? state.fleet.map((x) => (x ? x.cells : null)) : []);
-  function seaCellAt(x, y) {
-    const sea = root.querySelector('.sea.setup .sea-in');
-    if (!sea) return null;
-    const r = sea.getBoundingClientRect(), n = state.view.size;
-    if (x < r.left || y < r.top || x >= r.right || y >= r.bottom) return null;
-    return Math.floor(((y - r.top) / r.height) * n) * n + Math.floor(((x - r.left) / r.width) * n);
-  }
-  function showPreview(cells, ok) {
-    root.querySelectorAll('.sea.setup .nc.pv').forEach((el) => el.classList.remove('pv', 'bad'));
-    if (!cells) return;
-    const grid = root.querySelectorAll('.sea.setup .nc');
-    for (const c of cells) if (grid[c]) { grid[c].classList.add('pv'); if (!ok) grid[c].classList.add('bad'); }
-  }
-  function anchorFor(cell, n) {
-    const r = Math.floor(cell / n), c = cell % n;
-    return drag.dir === 'v' ? Math.max(0, r - drag.grab) * n + c : r * n + Math.max(0, c - drag.grab);
-  }
-  root.addEventListener('pointerdown', (e) => {
-    if (!state || state.kind !== 'naval' || !state.view || state.view.phase !== 'setup' || state.view.ready[state.mySide]) return;
-    const n = state.view.size, ships = myShips();
-    const chip = e.target.closest('[data-ship]');
-    const cell = seaCellAt(e.clientX, e.clientY);
-    let ship = null, grab = 0, dir = ui.dir;
-    if (cell != null) {
-      const k = ships.findIndex((cs) => cs && cs.includes(cell));
-      if (k >= 0) { ship = k; grab = ships[k].indexOf(cell); dir = B.Pick.navDir(ships[k], n); }
-    } else if (chip) { ship = Number(chip.dataset.ship); grab = 0; dir = ships[ship] ? B.Pick.navDir(ships[ship], n) : ui.dir; }
-    Object.assign(drag, { on: true, moved: false, ship, grab, dir, x: e.clientX, y: e.clientY, anchor: null, ok: false, startCell: cell, justDropped: false });
+  // Fleet editor (shared with the main screen's pass-and-play): js/fleet-editor.js
+  const fleetEd = window.FleetEditor({
+    root,
+    tr,
+    get: () => (state && state.kind === 'naval' && state.view && state.view.phase === 'setup' && state.fleet
+      ? { n: state.view.size, fleet: state.view.fleet, ships: state.fleet.map((x) => (x ? x.cells : null)), ready: state.view.ready[state.mySide] }
+      : null),
+    send: (op) => send(Object.assign({ type: 'FLEET' }, op)),
+    rerender: () => render()
   });
-  window.addEventListener('pointermove', (e) => {
-    if (!drag.on || drag.ship == null) return;
-    if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 8) return;
-    if (!drag.moved) {
-      drag.moved = true;
-      const art = root.querySelector(`[data-ship-art="${drag.ship}"]`);
-      if (art) art.classList.add('dragging');
-    }
-    e.preventDefault();
-    const n = state.view.size, cell = seaCellAt(e.clientX, e.clientY);
-    if (cell == null) { drag.anchor = null; showPreview(null); return; }
-    drag.anchor = anchorFor(cell, n);
-    const cells = B.Pick.navCells(n, drag.anchor, state.view.fleet[drag.ship], drag.dir);
-    drag.ok = B.Pick.navFits(n, myShips(), cells, drag.ship);
-    showPreview(cells, drag.ok);
-  }, { passive: false });
-  window.addEventListener('pointerup', (e) => {
-    if (!drag.on) return;
-    drag.on = false;
-    if (drag.moved) {
-      drag.justDropped = true;
-      setTimeout(() => { drag.justDropped = false; }, 50);
-      if (drag.anchor != null && drag.ok) { const wasPlaced = Boolean(myShips()[drag.ship]); ui.ship = wasPlaced ? drag.ship : null; send({ type: 'FLEET', op: 'place', ship: drag.ship, cell: drag.anchor, dir: drag.dir }); }
-      else render();
-      return;
-    }
-    // A tap: on a ship selects it; on open water places (or moves) the selected ship there.
-    const n = state && state.view ? state.view.size : 0, cell = drag.startCell;
-    if (cell == null || !state || state.view.phase !== 'setup') return;
-    const ships = myShips(), k = ships.findIndex((cs) => cs && cs.includes(cell));
-    if (k >= 0) { ui.ship = k; render(); return; }
-    if (ui.ship == null || ui.ship < 0) return;
-    const dir = ships[ui.ship] ? B.Pick.navDir(ships[ui.ship], n) : ui.dir;
-    const cells = B.Pick.navCells(n, cell, state.view.fleet[ui.ship], dir);
-    if (!B.Pick.navFits(n, ships, cells, ui.ship)) { flash(tr('noFit')); return; }
-    send({ type: 'FLEET', op: 'place', ship: ui.ship, cell, dir });
-    if (!ships[ui.ship]) ui.ship = null; // next unplaced ship gets picked after the update
-  });
-  // Rotate a placed ship around its first cell, sliding it back onto the board if needed.
-  function rotateSelected() {
-    const n = state.view.size, ships = myShips(), k = ui.ship;
-    if (k == null || k < 0 || !ships[k]) return;
-    const len = ships[k].length, dir = B.Pick.navDir(ships[k], n) === 'h' ? 'v' : 'h';
-    const r0 = Math.floor(ships[k][0] / n), c0 = ships[k][0] % n;
-    for (let back = 0; back < len; back++) {
-      for (const side of [0, 1]) {
-        const off = side ? -back : back;
-        const r = dir === 'v' ? r0 - off : r0, c = dir === 'v' ? c0 : c0 - off;
-        if (r < 0 || c < 0) continue;
-        const cells = B.Pick.navCells(n, r * n + c, len, dir);
-        if (B.Pick.navFits(n, ships, cells, k)) { send({ type: 'FLEET', op: 'place', ship: k, cell: r * n + c, dir }); return; }
-      }
-    }
-    flash(tr('noFit'));
-  }
-  function flash(msg) {
-    const d = document.createElement('div');
-    d.className = 'p-toast';
-    d.textContent = msg;
-    document.body.appendChild(d);
-    setTimeout(() => d.remove(), 1800);
-  }
 
   function onNaval(e) {
     const s = state, v = s.view;
@@ -470,8 +372,8 @@
     const cell = e.target.closest('[data-cell]');
     const tgt = e.target.closest('[data-tgt]');
     const pan = e.target.closest('[data-pan]');
-    if (chip) { if (drag.justDropped) return; ui.ship = Number(chip.dataset.ship); }
-    else if (cell && v.phase === 'setup') return; // handled by the fleet editor's pointer logic
+    if (v.phase === 'setup') return; // the fleet editor handles its own taps
+    if (chip) return;
     else if (cell && v.phase === 'battle' && s.isMyTurn) {
       const c = Number(cell.dataset.cell);
       if (ui.aim === c) { send({ type: 'MOVE', move: { target: ui.target, cell: c } }); ui.aim = null; } else ui.aim = c;
@@ -507,9 +409,6 @@
       case 'flag': ui.flag = true; render(); break;
       case 'rotate': ui.dir = ui.dir === 'h' ? 'v' : 'h'; render(); break;
       case 'frandom': ui.ship = null; send({ type: 'FLEET', op: 'random' }); break;
-      case 'srotate': rotateSelected(); break;
-      case 'sremove': if (ui.ship != null) send({ type: 'FLEET', op: 'remove', ship: ui.ship }); break;
-      case 'sdone': ui.ship = -1; render(); break;
       case 'fclear': send({ type: 'FLEET', op: 'clear' }); break;
       case 'fready': send({ type: 'FLEET', op: 'ready' }); break;
       case 'funready': send({ type: 'FLEET', op: 'unready' }); break;
