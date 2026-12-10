@@ -78,23 +78,23 @@ const base = `http://localhost:${PORT}`;
             await ph.click('[data-act="fready"]');
             await ph.waitForTimeout(500);
           } else if (game === 'trilha') {
-            const hit = await ph.$('.tr-board .hit');
-            if (!hit) continue;
+            const hit = ph.locator('.tr-board .hit').first();
+            if (!(await hit.count())) continue;
             await ph.screenshot({ path: `${OUT}/phone-${game}-place-${theme}.png`, fullPage: true });
             await hit.click();
           } else if (game === 'dominoes') {
-            const tile = await ph.$('.tile-btn:not([disabled])');
-            if (!tile) continue;
+            const tile = ph.locator('.tile-btn:not([disabled])').first();
+            if (!(await tile.count())) continue;
             await ph.screenshot({ path: `${OUT}/phone-${game}-hand-${theme}.png`, fullPage: true });
             await tile.click();
           } else {
-            const src = await ph.$('.sq.hint');
-            if (!src) continue;
+            const src = ph.locator('.sq.hint').first();
+            if (!(await src.count())) continue;
             await src.click();
             await ph.waitForTimeout(200);
             await ph.screenshot({ path: `${OUT}/phone-${game}-select-${theme}.png`, fullPage: true });
-            const tgt = await ph.$('.sq.tgt');
-            if (tgt) await tgt.click();
+            const tgt = ph.locator('.sq.tgt').first();
+            if (await tgt.count()) await tgt.click();
           }
         }
         await tv.waitForTimeout(1200);
@@ -108,7 +108,7 @@ const base = `http://localhost:${PORT}`;
         await tv.screenshot({ path: `${OUT}/tv-${game}-360-${theme}.png`, fullPage: true });
         await tv.setViewportSize({ width: 1440, height: 900 });
         for (const ph of phones) if (await ph.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) problems.push(`${theme}: phone ${game} scrolls sideways`);
-        await tv.click('.side [data-act="lobby"]');
+        await tv.click('#btn-lobby');
         await tv.waitForTimeout(400);
       }
       await ctx.close();

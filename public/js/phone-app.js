@@ -26,6 +26,7 @@
   const dot = document.getElementById('p-dot');
   let state = null;
   const ui = { seq: -1, sel: null, path: [], promo: null, tileSel: null, armed: null, ship: null, dir: 'h', target: null, aim: null, win: { x: 0, y: 0 }, flag: false };
+  let timerEnd = null;
   const tr = (k, v) => t(k, v, (state && state.lang) || getLang());
 
   document.getElementById('p-reload').addEventListener('click', () => window.location.reload());
@@ -41,6 +42,7 @@
     onStatusChange: (on) => dot.classList.toggle('on', on),
     onHostMessage: (payload) => {
       state = payload;
+      timerEnd = payload.timer && payload.timer.leftMs != null && !payload.paused ? Date.now() + payload.timer.leftMs : null;
       if (payload.lang) setLang(payload.lang);
       if (payload.seq !== ui.seq) { ui.seq = payload.seq; ui.sel = null; ui.path = []; ui.promo = null; ui.tileSel = null; ui.armed = null; ui.aim = null; ui.ship = null; }
       render();
@@ -95,9 +97,14 @@
       else if (s.isMyTurn && s.kind === 'naval') sub = tr('aimHint');
       else if (s.isMyTurn && s.kind !== 'dominoes' && s.kind !== 'backgammon') sub = tr(ui.sel == null && !ui.path.length ? 'selectPiece' : 'selectTarget');
     }
+    const I = window.Icons.icon;
+    const mineTimer = s.timer && s.timer.seat === s.mySide && s.phase === 'playing';
+    const pausedBox = s.paused ? `<p class="paused-note">${I('pause')} ${tr('pausedPhone')}</p>` : '';
     return `<div class="card head ${s.isMyTurn ? 'mine' : ''}">
-      <p class="kicker">${tr(GAME_KEYS[s.kind])}${sideChip()}</p>
-      <h2>${esc(title)}</h2>${sub ? `<p class="muted">${esc(sub)}</p>` : ''}</div>`;
+      <div class="head-row"><p class="kicker">${tr(GAME_KEYS[s.kind])}${sideChip()}</p>
+      ${mineTimer ? `<span class="p-tmr" id="p-tmr">${I('clock')}<b></b></span>` : ''}
+      <button type="button" class="help-btn" data-act="rules" aria-label="${tr('btnRules')}">${I('help')}</button></div>
+      <h2>${esc(title)}</h2>${sub ? `<p class="muted">${esc(sub)}</p>` : ''}${pausedBox}</div>`;
   }
   function sideChip() {
     if (state.kind === 'dominoes' || state.kind === 'naval' || PUZZLE(state.kind) || state.mySide < 0) return '';
@@ -285,7 +292,8 @@
       return;
     }
     const board = { chess: boardChess, checkers: boardCheckers, trilha: boardTrilha, naval: boardNaval, minas: boardPuzzle, resta1: boardPuzzle, backgammon: boardBackgammon, dominoes: boardDominoes }[state.kind]();
-    root.innerHTML = `${headCard()}${drawOfferCard()}<div class="pboard pboard-${state.kind}">${board}</div>${actionsCard()}`;
+    root.innerHTML = `${headCard()}${drawOfferCard()}<div class="pboard pboard-${state.kind}${state.paused ? ' is-paused' : ''}">${board}</div>${actionsCard()}`;
+    updateTimer();
   }
 
   // ---------- Input ----------
@@ -375,8 +383,27 @@
     render();
   }
 
+  function updateTimer() {
+    const el = document.getElementById('p-tmr');
+    if (!el || timerEnd == null) return;
+    const secs = Math.max(0, Math.ceil((timerEnd - Date.now()) / 1000));
+    el.querySelector('b').textContent = `${secs}s`;
+    el.classList.toggle('urgent', secs <= 10);
+  }
+  setInterval(updateTimer, 1000);
+
+  function openRules() {
+    const items = tr(`rules_${state.kind}`).split('|').map((x) => `<li>${esc(x)}</li>`).join('');
+    const m = document.createElement('div');
+    m.className = 'sheet';
+    m.innerHTML = `<div class="sheet-card" role="dialog" aria-modal="true"><div class="head-row"><h2>${tr('btnRules')}: ${tr(GAME_KEYS[state.kind])}</h2><button type="button" class="help-btn" data-close aria-label="${tr('close')}">${window.Icons.icon('close')}</button></div><ol class="rules-list">${items}</ol></div>`;
+    m.addEventListener('click', (e) => { if (e.target === m || e.target.closest('[data-close]')) m.remove(); });
+    document.body.appendChild(m);
+  }
+
   function onAct(cmd) {
     switch (cmd) {
+      case 'rules': openRules(); return;
       case 'roll': send({ type: 'ROLL' }); break;
       case 'dig': ui.flag = false; render(); break;
       case 'flag': ui.flag = true; render(); break;

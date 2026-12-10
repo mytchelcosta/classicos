@@ -52,6 +52,8 @@
 
   // Bots act on a timer so the table can follow along; dominoes rounds advance on their own.
   setInterval(() => {
+    engine.tick();
+    updateTimer();
     engine.stepBot();
     const g = engine.state.game;
     if (engine.kind === 'dominoes' && g && g.roundResult && engine.state.phase === 'playing') {
@@ -66,6 +68,11 @@
     clearSel();
     ui.armed = null;
     if (engine.state.phase !== 'over') ui.ovMin = false;
+    if (engine.state.lastTimeout != null) {
+      const s = engine.state.seats[engine.state.lastTimeout];
+      engine.state.lastTimeout = null;
+      if (s) toast(tr('timeUp', { name: s.name }));
+    }
     const g = engine.state.game;
     if (engine.kind === 'dominoes' && g && g.roundResult && engine.state.phase === 'playing') {
       if (!ui.nextAt) ui.nextAt = Date.now() + 12000;
@@ -103,6 +110,62 @@
     setTheme(getTheme() === 'dark' ? 'light' : 'dark');
     renderChrome();
   });
+  // Header tools shared with the other Gametable games: rules, QR codes, pause, lobby, fullscreen.
+  const I = (n) => window.Icons.icon(n);
+  function setTool(id, icon, label, show) {
+    const b = document.getElementById(id);
+    b.innerHTML = I(icon);
+    b.title = label;
+    b.setAttribute('aria-label', label);
+    if (show !== undefined) b.classList.toggle('hidden', !show);
+  }
+  function renderTools() {
+    const inGame = engine.state.phase !== 'lobby';
+    setTool('btn-rules', 'rules', tr('btnRules'));
+    setTool('btn-qr', 'qr', tr('btnQr'), engine.state.seats.some((s) => !s.isBot));
+    setTool('btn-pause', engine.state.paused ? 'play' : 'pause', tr(engine.state.paused ? 'btnResume' : 'btnPause'), engine.state.phase === 'playing');
+    setTool('btn-lobby', 'home', tr('btnLobby'), inGame);
+    setTool('btn-fullscreen', 'fullscreen', tr('btnFullscreen'), Boolean(document.documentElement.requestFullscreen));
+    const th = document.getElementById('btn-theme');
+    th.innerHTML = I(getTheme() === 'dark' ? 'moon' : 'sun');
+    th.title = `${tr('theme')}: ${tr(getTheme() === 'dark' ? 'themeDark' : 'themeLight')}`;
+    th.setAttribute('aria-label', th.title);
+  }
+  document.getElementById('btn-rules').addEventListener('click', () => openRules());
+  document.getElementById('btn-qr').addEventListener('click', () => openQr());
+  document.getElementById('btn-pause').addEventListener('click', () => (engine.state.paused ? engine.resume() : engine.pause()));
+  document.getElementById('btn-lobby').addEventListener('click', () => engine.backToLobby());
+  document.getElementById('btn-fullscreen').addEventListener('click', () => {
+    try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); } catch (_) {}
+  });
+
+  // ---------- Modals (rules, QR codes) ----------
+  function openModal(title, body, wide) {
+    closeModal();
+    const m = document.createElement('div');
+    m.className = 'modal';
+    m.id = 'modal';
+    m.innerHTML = `<div class="modal-card ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="modal-head"><h2>${esc(title)}</h2><button type="button" class="tool icon-tool" data-close aria-label="${tr('close')}">${I('close')}</button></div><div class="modal-body">${body}</div></div>`;
+    m.addEventListener('click', (e) => { if (e.target === m || e.target.closest('[data-close]')) closeModal(); });
+    document.body.appendChild(m);
+    const c = m.querySelector('[data-close]'); if (c) c.focus();
+  }
+  function closeModal() { const m = document.getElementById('modal'); if (m) m.remove(); }
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+  function openRules() {
+    const k = engine.kind;
+    const items = tr(`rules_${k}`).split('|').map((x) => `<li>${esc(x)}</li>`).join('');
+    openModal(`${tr('btnRules')}: ${tr(GAME_KEYS[k])}`, `<ol class="rules-list">${items}</ol><p class="muted small">${tr('timerHint')}</p>`);
+  }
+  function openQr() {
+    const humans = engine.state.seats.filter((s) => !s.isBot);
+    const cards = humans.map((s) => {
+      const url = transport.getSeatUrl(s.id);
+      return `<div class="qr-card"><span class="pc-name">${esc(s.name)}</span><div class="qr">${qrSvg(url)}</div><span class="badge ${s.connected ? 'on' : ''}">${tr(s.connected ? 'connected' : 'waitingPhone')}</span></div>`;
+    }).join('');
+    openModal(tr('qrTitle'), humans.length ? `<p class="muted">${tr('qrHint')}</p><div class="qr-grid">${cards}</div>` : `<p class="muted">${tr('qrNone')}</p>`, humans.length > 1);
+  }
+
   document.getElementById('btn-fx').addEventListener('click', () => {
     window.GameFX.setFxPref(window.GameFX.fxMode() === 'lite' ? 'full' : 'lite');
   });
@@ -208,6 +271,9 @@
           ${PUZZLE(kind) ? `<label class="field-label">${tr('mode')}</label><div class="seg wrap" id="seg-mode" role="group">${window.GAME_LIMITS.MODES.map((m) => `<button type="button" class="${engine.state.settings.mode === m ? 'active' : ''}" data-mode="${m}" ${m !== 'coop' && n < 2 ? 'disabled' : ''}>${tr(MODE_KEYS[m])}</button>`).join('')}</div>` : ''}
           ${kind === 'minas' ? `<label class="field-label">${tr('level')}</label><div class="seg wrap" id="seg-level" role="group">${window.GAME_LIMITS.LEVELS.map((m) => `<button type="button" class="${engine.state.settings.level === m ? 'active' : ''}" data-level="${m}">${tr(LEVEL_KEYS[m])}</button>`).join('')}</div>` : ''}
           ${kind === 'naval' ? `<label class="field-label">${tr('boardSize')}</label><div class="seg wrap" id="seg-size" role="group">${window.ClassicRules.Naval.SIZES.map((v) => `<button type="button" class="${engine.state.settings.navalSize === v ? 'active' : ''}" data-size="${v}">${v}×${v}</button>`).join('')}</div>` : ''}
+          <label class="field-label">${tr('turnTimer')}</label>
+          <div class="seg wrap" id="seg-timer" role="group">${window.GAME_LIMITS.TIMER_OPTIONS.map((v) => `<button type="button" class="${engine.turnSeconds === v ? 'active' : ''}" data-timer="${v}">${v === 0 ? tr('timerOff') : v === 120 ? tr('timer2m') : tr('timerS', { n: v })}</button>`).join('')}</div>
+          <p class="muted small">${tr('timerHint')}</p>
           <label class="field-label">${tr('effects')}</label>
           <div class="seg" id="seg-fx" role="group">${fxBtns}</div>
           <p class="muted small">${esc(fxNote)}</p>
@@ -226,6 +292,7 @@
     app.querySelectorAll('[data-remove]').forEach((b) => (b.onclick = () => engine.removeSeat(b.dataset.remove)));
     app.querySelectorAll('[data-name]').forEach((inp) => (inp.onchange = () => engine.renameSeat(inp.dataset.name, inp.value)));
     app.querySelectorAll('#seg-fx [data-fx]').forEach((b) => (b.onclick = () => window.GameFX.setFxPref(b.dataset.fx)));
+    app.querySelectorAll('#seg-timer [data-timer]').forEach((b) => (b.onclick = () => engine.updateSettings({ turnSeconds: Number(b.dataset.timer) })));
     app.querySelectorAll('#seg-mode [data-mode]').forEach((b) => (b.onclick = () => engine.updateSettings({ mode: b.dataset.mode })));
     app.querySelectorAll('#seg-level [data-level]').forEach((b) => (b.onclick = () => engine.updateSettings({ level: b.dataset.level })));
     app.querySelectorAll('#seg-size [data-size]').forEach((b) => (b.onclick = () => engine.updateSettings({ navalSize: Number(b.dataset.size) })));
@@ -242,6 +309,52 @@
   function flipped() {
     const s = engine.state.seats;
     return engine.twoPlayer() && s[0].isBot && !s[1].isBot;
+  }
+
+  // The big "what to do now" line for the side to act, per game and step.
+  function coachText() {
+    const st = engine.state, g = st.game, a = engine.activeSeat();
+    if (st.phase !== 'playing') return '';
+    if (a && a.isBot) return tr('coachBot', { name: a.name });
+    const name = a ? a.name : '';
+    switch (engine.kind) {
+      case 'chess': return tr('coachChess', { name });
+      case 'checkers': return tr('coachCheckers', { name });
+      case 'trilha': return g.remove ? tr('coachTrilhaRemove', { name }) : g.hand[g.turn] ? tr('coachTrilhaPlace', { name, n: g.hand[g.turn] }) : tr('coachTrilhaMove', { name });
+      case 'dominoes': return a ? tr('coachDominoes', { name }) : '';
+      case 'backgammon': return g.dice.length ? tr('coachBgMove', { name, dice: g.dice.join(' · ') }) : tr('coachBgRoll', { name });
+      case 'naval': return g.phase === 'setup' ? tr('coachNavalSetup') : tr('coachNavalFire', { name });
+      case 'minas': return tr('coachMinas');
+      case 'resta1': return tr('coachResta1');
+      default: return '';
+    }
+  }
+  function coachBox() {
+    const txt = coachText();
+    if (!txt) return '';
+    const a = engine.activeSeat();
+    return `<div class="coach">${window.Icons.icon('tap')}<div><p class="coach-main">${esc(txt)}</p>${a && a.isBot ? '' : `<p class="coach-sub">${tr('coachWhere')}</p>`}</div><button type="button" class="help-btn" data-act="rules" aria-label="${tr('btnRules')}">${window.Icons.icon('help')}</button></div>`;
+  }
+  function timerRing() {
+    const t = engine.state.phase === 'playing' && engine.turnSeconds && engine.state.clock.seat >= 0;
+    return t ? '<div class="tmr" id="tmr"><svg viewBox="0 0 44 44" aria-hidden="true"><circle class="tmr-bg" cx="22" cy="22" r="19"/><circle class="tmr-fg" id="tmr-fg" cx="22" cy="22" r="19"/></svg><span id="tmr-n"></span></div>' : '';
+  }
+  function updateTimer() {
+    const el = document.getElementById('tmr');
+    if (!el) return;
+    const left = engine.timeLeftMs(), total = engine.turnSeconds * 1000;
+    if (left == null) return;
+    const secs = Math.ceil(left / 1000);
+    document.getElementById('tmr-n').textContent = secs;
+    const fg = document.getElementById('tmr-fg');
+    const c = 2 * Math.PI * 19;
+    fg.style.strokeDasharray = `${c}`;
+    fg.style.strokeDashoffset = `${c * (1 - left / total)}`;
+    el.classList.toggle('urgent', secs <= 10);
+  }
+  function pauseOverlay() {
+    if (!engine.state.paused) return '';
+    return `<div class="overlay paused"><div class="ov-card"><p class="kicker">${window.Icons.icon('pause')}</p><h2>${tr('pausedTitle')}</h2><p class="muted">${tr('pausedSub')}</p><div class="row center"><button type="button" class="cta" data-act="resume">${window.Icons.icon('play')} ${tr('btnResume')}</button></div></div></div>`;
   }
 
   function statusLine() {
@@ -270,9 +383,8 @@
       }
     }
     if (engine.kind === 'trilha' && g.remove && a) return `<p class="status warn">${esc(a.isBot ? tr('removing', { name: a.name }) : tr('removePiece'))}</p>`;
-    if (a && a.isBot) return `<p class="status muted">${esc(tr('thinking', { name: a.name }))}</p>`;
     if (a && engine.kind === 'checkers' && ui.path.length > 1) return `<p class="status">${tr('continueCapture')}</p>`;
-    return a ? `<p class="status muted">${tr('onThisScreen')}</p>` : '';
+    return '';
   }
 
   function playerCard(s, i) {
@@ -339,8 +451,10 @@
         <button type="button" class="btn sm danger ${armed ? 'armed' : ''}" data-act="resign:${s.id}">${armed ? tr('tapAgain') : tr('resign')}</button>
       </div>`;
     }
+    const initials = s.name.split(/\s+/).map((w) => w[0] || '').join('').slice(0, 2).toUpperCase();
+    const avCls = engine.twoPlayer() ? (i === 0 ? 'av-w' : 'av-b') : `av-${i}`;
     return `<article class="pcard ${active ? 'active' : ''}">
-      <div class="pc-head"><span class="pc-name">${esc(s.name)}</span>${s.isBot ? `<span class="muted small">${tr('typeBot')}</span>` : `<span class="dot ${s.connected ? 'on' : ''}"></span>`}${chip}</div>
+      <div class="pc-head"><span class="avatar ${avCls}">${esc(initials)}</span><span class="pc-name">${esc(s.name)}</span>${active && st.phase === 'playing' ? `<span class="turn-pill">${tr(s.isBot ? 'typeBot' : 'yourTurn')}</span>` : ''}${s.isBot ? `<span class="muted small">${tr('typeBot')}</span>` : `<span class="dot ${s.connected ? 'on' : ''}"></span>`}${chip}</div>
       ${extra}${actions}
     </article>`;
   }
@@ -446,7 +560,7 @@
       const live = v.phase === 'battle' && me >= 0 && i !== me && v.alive[i];
       const label = v.phase === 'setup' ? tr(v.ready[i] ? 'readyMark' : 'placing') : !v.alive[i] ? tr('out') : live ? tr('fireAt', { name: s.name }) : '';
       const last = v.last && v.last.target === i ? v.last.cell : -1;
-      return `<div class="sea-box ${v.turn === i && v.phase === 'battle' ? 'turn' : ''} ${v.alive[i] ? '' : 'dead'}"><div class="sea-head"><span class="pc-name">${esc(s.name)}</span><span class="muted small">${esc(label)}</span></div>
+      return `<div class="sea-box ${v.turn === i && v.phase === 'battle' ? 'turn' : ''} ${v.alive[i] ? '' : 'dead'}"><div class="sea-head"><span class="pc-name">${esc(tr('fleetOf', { name: s.name }))}</span><span class="muted small">${esc(label)}</span></div>
         ${B.navalGrid(v.size, { shots: v.shots[i], sunk: v.sunk[i], last, interactive: live, target: i })}</div>`;
     }).join('');
     return `<div class="seas seas-${st.seats.length}">${seas}</div>`;
@@ -543,17 +657,18 @@
       : [1 - near, near].map((i) => playerCard(st.seats[i], i)).join(''); // far side first, like the board
     app.innerHTML = `
       <section class="table table-${engine.kind}">
-        <div class="stage">${stage}${overOverlay()}</div>
+        <div class="stage">${stage}${overOverlay()}${pauseOverlay()}</div>
         <aside class="side">
           <p class="kicker">${tr(GAME_KEYS[engine.kind])}</p>
-          <h2 class="turn-h">${st.phase === 'over' ? tr('gameOver') : a ? esc(tr('turnOf', { name: a.name })) : PUZZLE(engine.kind) ? tr(MODE_KEYS[st.game.mode]) : tr('roundOver')}</h2>
+          <div class="turn-row"><h2 class="turn-h">${st.phase === 'over' ? tr('gameOver') : a ? esc(tr('turnOf', { name: a.name })) : PUZZLE(engine.kind) ? tr(MODE_KEYS[st.game.mode]) : tr('roundOver')}</h2>${timerRing()}</div>
+          ${coachBox()}
           ${statusLine()}
           ${drawOfferBox()}
           <div class="pcards">${cards}</div>
-          <button type="button" class="btn" data-act="lobby">${tr('backToLobby')}</button>
         </aside>
       </section>`;
     renderCountdown();
+    updateTimer();
   }
 
   function renderCountdown() {
@@ -646,6 +761,8 @@
     switch (what) {
       case 'lobby': engine.backToLobby(); break;
       case 'ovmin': ui.ovMin = true; render(); break;
+      case 'rules': openRules(); break;
+      case 'resume': engine.resume(); break;
       case 'ovmax': ui.ovMin = false; render(); break;
       case 'rematch': engine.rematch(); break;
       case 'next': ui.nextAt = 0; engine.nextRound(); break;
@@ -678,6 +795,7 @@
 
   function render() {
     renderChrome();
+    renderTools();
     document.body.dataset.phase = engine.state.phase;
     if (engine.state.phase === 'lobby') renderLobby();
     else renderGame();

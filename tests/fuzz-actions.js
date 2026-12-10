@@ -100,10 +100,11 @@ function valid(e) {
 }
 
 const PER = Number(process.argv[2] || 30);
-let sent = 0, gated = 0, finished = 0;
+let sent = 0, gated = 0, finished = 0, clock = 0;
 for (const kind of sb.GAME_LIMITS.GAMES) {
   for (let n = 0; n < PER; n++) {
-    const e = new sb.GameEngine({ random: rnd });
+    const e = new sb.GameEngine({ random: rnd, now: () => clock });
+    if (rnd() < 0.5) e.updateSettings({ turnSeconds: pick([30, 60]) });
     e.setGame(kind);
     if (kind === 'dominoes' || kind === 'naval') while (e.state.seats.length < 2 + (n % 3)) e.addSeat(rnd() < 0.3);
     if (kind === 'naval') e.updateSettings({ navalSize: pick([8, 10, 15]) });
@@ -138,6 +139,8 @@ for (const kind of sb.GAME_LIMITS.GAMES) {
       assert(e.state.seats.every((s) => typeof s.name === 'string' && s.name.length <= sb.GAME_LIMITS.NAME_MAX), 'names valid');
       assert(!Object.prototype.polluted && !sb.Object.prototype.polluted, 'no prototype pollution');
       if (kind === 'naval' && e.state.game && e.state.game.phase === 'setup' && rnd() < 0.2) { const h = pick(e.state.seats); e.handleSeatAction(h.id, { type: 'FLEET', op: 'random' }); e.handleSeatAction(h.id, { type: 'FLEET', op: 'ready' }); }
+      if (rnd() < 0.03) (e.state.paused ? e.resume() : e.pause());
+      if (rnd() < 0.05) { clock += 200000; e.tick(); }
       if (rnd() < 0.4) e.stepBot();
       if (e.state.game && e.state.game.roundResult && rnd() < 0.3) e.nextRound();
       if (e.state.phase === 'over') { finished++; if (rnd() < 0.5) e.rematch(); else break; }
