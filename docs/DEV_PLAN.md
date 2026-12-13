@@ -27,7 +27,7 @@ Site: https://classicos.pages.dev · rooms `CLS-XXXXXXXX` · storage prefix `cla
 8. `docs/INSTRUCTIONS.md` rules in PT + EN.
 
 ## M1c — motion and sound
-Status: sound done (synth effects for all 8 games, `js/sound.js`, phone haptics). Motion still to do.
+Status: done. Sound: synth effects for all 8 games (`js/sound.js`), phone haptics. Motion: `js/motion.js` animates the last move per game (FLIP, Web Animations), off in Lite and under reduced motion.
 Owner request (2026-12-09): plan animations and sounds for every game.
 
 **Ground rules**

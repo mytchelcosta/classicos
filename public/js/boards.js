@@ -49,7 +49,7 @@
         const coordR = vc === 0 ? `<i class="cr">${r + 1}</i>` : '';
         const coordF = vr === 7 ? `<i class="cf">${String.fromCharCode(97 + c)}</i>` : '';
         const tag = o.interactive ? 'button' : 'div';
-        const attr = o.interactive ? ` type="button" data-sq="${s}" aria-label="${sqName(s)}"` : '';
+        const attr = (o.interactive ? ` type="button" data-sq="${s}" aria-label="${sqName(s)}"` : '') + ` data-s="${s}"`;
         html += `<${tag} class="${cls.join(' ')}"${attr}>${coordR}${coordF}${cells[s] || ''}</${tag}>`;
       }
     }
@@ -149,7 +149,7 @@
         const cy = yBase + dir * (r + j * 2 * r + 2);
         const top = j === shown - 1;
         const cls = `man ${white ? 'man-w' : 'man-b'}${top && o.sel === idx ? ' sel' : ''}${top && src.has(idx) ? ' can' : ''}`;
-        s += `<g class="${cls}"><circle cx="${cx}" cy="${cy}" r="${r}"/><circle class="ring" cx="${cx}" cy="${cy}" r="${r - 9}"/>${top && n > 5 ? `<text x="${cx}" y="${cy + 9}">${n}</text>` : ''}</g>`;
+        s += `<g class="${cls}"${top ? ` data-top="${idx}"` : ''}><circle cx="${cx}" cy="${cy}" r="${r}"/><circle class="ring" cx="${cx}" cy="${cy}" r="${r - 9}"/>${top && n > 5 ? `<text x="${cx}" y="${cy + 9}">${n}</text>` : ''}</g>`;
       }
       return s;
     };
@@ -233,7 +233,7 @@
       if (o.removable && o.removable.has(i)) cls.push('rm');
       if (last.to === i || last.from === i || last.at === i) cls.push('last');
       pts += `<circle class="tp" cx="${cx}" cy="${cy}" r="9"/>`;
-      if (x) pts += `<g class="tman ${x === 'w' ? 'man-w' : 'man-b'} ${cls.join(' ')}"><circle cx="${cx}" cy="${cy}" r="30"/><circle class="ring" cx="${cx}" cy="${cy}" r="18"/></g>`;
+      if (x) pts += `<g class="tman ${x === 'w' ? 'man-w' : 'man-b'} ${cls.join(' ')}" data-p="${i}"><circle cx="${cx}" cy="${cy}" r="30"/><circle class="ring" cx="${cx}" cy="${cy}" r="18"/></g>`;
       else if (last.at === i) pts += `<circle class="tgone" cx="${cx}" cy="${cy}" r="22"/>`;
       if (o.targets && o.targets.has(i)) pts += `<circle class="land" cx="${cx}" cy="${cy}" r="24"/>`;
       if (o.interactive) pts += `<circle class="hit" data-sq="${i}" cx="${cx}" cy="${cy}" r="40"/>`;
@@ -292,9 +292,10 @@
         cells += `<${o.interactive ? 'button type="button"' : 'div'} class="${cls.join(' ')}"${attr}></${o.interactive ? 'button' : 'div'}>`;
         if (s === 'o' || s === 'x') {
           const pos = `style="left:${((c - x0) / w) * 100}%;top:${((r - y0) / w) * 100}%;width:${100 / w}%;height:${100 / w}%"`;
+          const fresh = o.last === i ? ' fresh' : '';
           fx += s === 'o'
-            ? `<svg class="mark splash" ${pos} viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="30"/><circle cx="50" cy="50" r="17"/><circle class="drop" cx="50" cy="50" r="6"/></svg>`
-            : `<svg class="mark fire" ${pos} viewBox="0 0 100 100" aria-hidden="true"><circle class="smoke" cx="58" cy="38" r="24"/><path class="flame" d="M50 86c-18 0-26-14-20-30 3 8 8 10 10 8-4-14 4-28 16-36-2 10 4 16 10 22 6 6 8 12 6 20-2 10-10 16-22 16z"/><path class="core" d="M50 82c-8 0-12-7-9-14 4 4 7 3 8 0 3 4 8 6 8 10s-3 4-7 4z"/></svg>`;
+            ? `<svg class="mark splash${fresh}" ${pos} viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="30"/><circle cx="50" cy="50" r="17"/><circle class="drop" cx="50" cy="50" r="6"/></svg>`
+            : `<svg class="mark fire${fresh}" ${pos} viewBox="0 0 100 100" aria-hidden="true"><circle class="smoke" cx="58" cy="38" r="24"/><path class="flame" d="M50 86c-18 0-26-14-20-30 3 8 8 10 10 8-4-14 4-28 16-36-2 10 4 16 10 22 6 6 8 12 6 20-2 10-10 16-22 16z"/><path class="core" d="M50 82c-8 0-12-7-9-14 4 4 7 3 8 0 3 4 8 6 8 10s-3 4-7 4z"/></svg>`;
         }
       }
     }
@@ -318,7 +319,7 @@
       const cls = `mc ${hidden ? 'hid' : 'opn'}${ch === 'F' ? ' flg' : ''}${ch === '*' ? ' blown' : ''}${ch === 'm' ? ' mine' : ''}${/[1-8]/.test(ch) ? ` n${ch}` : ''}${o.last === i ? ' last' : ''}`;
       const label = /[1-8]/.test(ch) ? ch : '';
       const tap = o.interactive && (hidden || /[1-8]/.test(ch));
-      html += tap ? `<button type="button" class="${cls}" data-cell="${i}">${label}</button>` : `<div class="${cls}">${label}</div>`;
+      html += tap ? `<button type="button" class="${cls}" data-cell="${i}" data-ci="${i}">${label}</button>` : `<div class="${cls}" data-ci="${i}">${label}</div>`;
     }
     return `<div class="mfield${o.interactive ? ' live' : ''}" style="--n:${w};--rows:${h}">${html}</div>`;
   }
@@ -353,7 +354,8 @@
       if (o.targets && o.targets.has(i)) cls.push('tgt');
       if (last.to === i) cls.push('last');
       if (last.over === i) cls.push('gone');
-      html += o.interactive ? `<button type="button" class="${cls.join(' ')}" data-hole="${i}" aria-label="${i}"></button>` : `<span class="${cls.join(' ')}"></span>`;
+      const peg = view.pegs[i] ? '<i class="pg"></i>' : '';
+      html += o.interactive ? `<button type="button" class="${cls.join(' ')}" data-hole="${i}" data-h="${i}" aria-label="${i}">${peg}</button>` : `<span class="${cls.join(' ')}" data-h="${i}">${peg}</span>`;
     }
     return `<div class="r1-board${o.interactive ? ' live' : ''}">${html}</div>`;
   }
