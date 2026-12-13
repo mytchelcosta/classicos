@@ -15,8 +15,35 @@
   if (window.GAME_LIMITS.GAMES.includes(saved)) engine.state.settings.game = saved; // before any render; seats start at 2
 
   // UI-only selection state for shared-screen play.
-  const ui = { sel: null, path: [], promo: null, reveal: false, tileSel: null, armed: null, nextAt: 0, lastSeq: -1, flag: false };
+  const ui = { sel: null, path: [], promo: null, reveal: false, tileSel: null, armed: null, nextAt: 0, lastSeq: -1, flag: false, pinFor: null, pinBuf: '', pinMsg: '', pinTimer: 0 };
   function clearSel() { ui.sel = null; ui.path = []; ui.promo = null; ui.tileSel = null; }
+  // Every new game (start or rematch) locks the shield again: keys like hand:p1:1:0:0 repeat across games.
+  const startGame = engine.startGame.bind(engine);
+  engine.startGame = (...a) => { ui.shieldKey = null; ui.pinFor = null; ui.pinBuf = ''; ui.pinMsg = ''; return startGame(...a); };
+  // Optional 4-digit PINs for phoneless seats in hidden-info games. Host memory only.
+  const pins = window.PinLock();
+  const PIN_GAMES = ['dominoes', 'naval'];
+  const keypad = (act, off) => `<div class="pin-pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button type="button" class="pin-key" data-${act}="${n}" ${off ? 'disabled' : ''}>${n}</button>`).join('')}<button type="button" class="pin-key fn" data-${act}="bk" aria-label="${tr('pinBack')}" ${off ? 'disabled' : ''}>${window.Icons.icon('back')}</button><button type="button" class="pin-key" data-${act}="0" ${off ? 'disabled' : ''}>0</button><span></span></div>`;
+  const pinDots = (n, cls) => `<div class="pin-dots ${cls || ''}">${[0, 1, 2, 3].map((i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</div>`;
+  function openPinSetup(id) {
+    const s = engine.state.seats.find((x) => x.id === id);
+    if (!s) return;
+    let buf = '';
+    const draw = () => {
+      const m = document.querySelector('#modal .modal-body');
+      if (!m) return;
+      m.innerHTML = `<p class="muted">${tr('pinSetupDesc')}</p>${pinDots(buf.length)}${keypad('pset')}
+        <div class="row center"><button type="button" class="cta" data-pin-save ${buf.length === 4 || buf.length === 0 ? '' : 'disabled'}>${tr(buf.length ? 'pinSave' : 'pinNone')}</button></div>`;
+    };
+    openModal(tr('pinTitle', { name: s.name }), '');
+    const m = document.getElementById('modal');
+    m.addEventListener('click', (e) => {
+      const k = e.target.closest('[data-pset]');
+      if (k) { buf = k.dataset.pset === 'bk' ? buf.slice(0, -1) : (buf + k.dataset.pset).slice(0, 4); draw(); return; }
+      if (e.target.closest('[data-pin-save]')) { pins.set(id, buf); closeModal(); renderLobby(); }
+    });
+    draw();
+  }
 
   // ---------- QR codes ----------
   const qrCache = new Map();
@@ -258,6 +285,7 @@
           ${status}
         </div>
         ${s.isBot ? '' : `<div class="qr">${qrSvg(url)}</div><a class="small-link" href="${esc(url)}" target="_blank" rel="noopener">${tr('openOnDevice')}</a>`}
+        ${!s.isBot && PIN_GAMES.includes(engine.kind) ? `<button type="button" class="btn small pin-btn ${pins.has(s.id) ? 'on' : ''}" data-pin="${s.id}">${window.Icons.icon('lock')} ${tr(pins.has(s.id) ? 'pinActive' : 'pinSet')}</button>` : ''}
         <div class="seat-foot">
           <div class="seg" role="group">
             <button type="button" class="${s.isBot ? '' : 'active'}" data-type="${s.id}:player">${tr('typePlayer')}</button>
@@ -279,6 +307,7 @@
 
   function renderLobby() {
     ui.prevView = null;
+    pins.forget(engine.state.seats.filter((s) => !s.isBot).map((s) => s.id));
     const fxPref = window.GameFX.getFxPref();
     const fxBtns = [['auto', 'fxAuto'], ['full', 'fxFull'], ['lite', 'fxLite']]
       .map(([v, k]) => `<button type="button" class="${fxPref === v ? 'active' : ''}" data-fx="${v}">${tr(k)}</button>`).join('');
@@ -341,6 +370,7 @@
       const [id, type] = b.dataset.type.split(':');
       engine.setSeatType(id, type === 'bot');
     }));
+    app.querySelectorAll('[data-pin]').forEach((b) => (b.onclick = () => openPinSetup(b.dataset.pin)));
     app.querySelectorAll('[data-remove]').forEach((b) => (b.onclick = () => engine.removeSeat(b.dataset.remove)));
     app.querySelectorAll('[data-name]').forEach((inp) => (inp.onchange = () => engine.renameSeat(inp.dataset.name, inp.value)));
     app.querySelectorAll('#seg-fx [data-fx]').forEach((b) => (b.onclick = () => window.GameFX.setFxPref(b.dataset.fx)));
@@ -668,6 +698,14 @@
     const sh = shieldTarget();
     if (!sh) return '';
     const I = window.Icons.icon, name = sh.seat.name;
+    if (ui.shieldKey !== sh.key && ui.pinFor === sh.key) {
+      // PIN step: nothing private is rendered until the right PIN is entered.
+      const wait = pins.wait(sh.seat.id);
+      if (wait && !ui.pinTimer) ui.pinTimer = setTimeout(() => { ui.pinTimer = 0; render(); }, 1000);
+      const msg = wait ? tr('pinWait', { n: wait }) : ui.pinMsg ? tr(ui.pinMsg) : tr('pinEnterDesc');
+      return `<div class="shield"><div class="shield-card pin-card">${I('lock')}<h2>${esc(tr('pinEnter', { name }))}</h2>${pinDots(ui.pinBuf.length, ui.pinMsg && !wait ? 'shake' : '')}<p class="muted pin-msg">${msg}</p>
+        ${keypad('punlock', wait > 0)}<button type="button" class="btn" data-act="pin-cancel">${tr('cancel')}</button></div></div>`;
+    }
     if (ui.shieldKey !== sh.key) {
       return `<div class="shield"><div class="shield-card">${I('eye')}<h2>${esc(tr('shieldPassTo', { name }))}</h2><p class="muted">${tr('shieldLookAway')}</p>
         <button type="button" class="cta" data-act="shield-open">${esc(tr('shieldIAm', { name }))}</button></div></div>`;
@@ -693,6 +731,24 @@
     }
     return `<div class="shield open"><div class="shield-card wide">${body}<button type="button" class="cta wide" data-act="shield-hide">${tr('shieldHide')}</button></div></div>`;
   }
+  // A keypad tap on the PIN step. Four digits are checked at once; a wrong PIN shows nothing.
+  function pinKey(k) {
+    const sh = shieldTarget();
+    if (!sh || ui.pinFor !== sh.key || pins.wait(sh.seat.id)) return;
+    ui.pinMsg = '';
+    ui.pinBuf = k === 'bk' ? ui.pinBuf.slice(0, -1) : (ui.pinBuf + k).slice(0, 4);
+    if (ui.pinBuf.length === 4) {
+      const r = pins.check(sh.seat.id, ui.pinBuf);
+      ui.pinBuf = '';
+      if (r === 'ok') { ui.pinFor = null; ui.shieldKey = sh.key; } else ui.pinMsg = 'pinWrong';
+    }
+    render();
+  }
+  document.addEventListener('keydown', (e) => {
+    if (!ui.pinFor || document.getElementById('modal')) return;
+    if (/^[0-9]$/.test(e.key)) pinKey(e.key);
+    else if (e.key === 'Backspace') pinKey('bk');
+  });
   // The main screen's own fleet editor, for whoever holds the shield.
   const tvFleet = window.FleetEditor({
     root: app,
@@ -785,6 +841,8 @@
     const actor = localActor();
     const act = e.target.closest('[data-act]');
     if (act) { onAct(act.dataset.act, actor); return; }
+    const pk = e.target.closest('[data-punlock]');
+    if (pk) { pinKey(pk.dataset.punlock); return; }
     if (PUZZLE(engine.kind)) { onPuzzleTap(e); return; }
     if (!actor) return;
     const moves = engine.legalMoves();
@@ -866,7 +924,12 @@
       case 'lobby': engine.backToLobby(); break;
       case 'ovmin': ui.ovMin = true; render(); break;
       case 'rules': openRules(); break;
-      case 'shield-open': { const sh = shieldTarget(); ui.shieldKey = sh ? sh.key : null; render(); break; }
+      case 'shield-open': {
+        const sh = shieldTarget();
+        if (sh && pins.has(sh.seat.id)) { ui.pinFor = sh.key; ui.pinBuf = ''; ui.pinMsg = ''; } else ui.shieldKey = sh ? sh.key : null;
+        render(); break;
+      }
+      case 'pin-cancel': ui.pinFor = null; ui.pinBuf = ''; render(); break;
       case 'shield-hide': ui.shieldKey = null; ui.tileSel = null; render(); break;
       case 'resume': engine.resume(); break;
       case 'ovmax': ui.ovMin = false; render(); break;

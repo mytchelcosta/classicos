@@ -127,7 +127,8 @@ body[data-phase='playing'] .topbar, body[data-phase='over'] .topbar { padding-to
 .rv-tiles .dm { width: 22px; height: 44px; }.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 12px 18px; border-radius: 12px; background: var(--ink); color: var(--bg); font-weight: 700; }
 
 /* OLED care (js/keep-awake.js): tiny periodic shift of static UI, dim overlay when idle. */
-.topbar, #app { position: relative; left: var(--ka-x, 0); top: var(--ka-y, 0); transition: left 2s linear, top 2s linear; }
+/* Burn-in shift: jumps a few px every few minutes, never animated (left/top would re-layout every frame on a TV). */
+.topbar, #app { position: relative; left: var(--ka-x, 0); top: var(--ka-y, 0); }
 html.ka-dim body::after { content: ''; position: fixed; inset: 0; background: rgba(0, 0, 0, .7); pointer-events: none; z-index: 50; transition: opacity 1s; }
 
 /* Narrow screens: header wraps into rows, never overlaps (STANDARD.md §2). */
@@ -206,7 +207,7 @@ body[data-phase='playing'] #app, body[data-phase='over'] #app { max-width: none;
 .tmr { position: relative; width: 58px; height: 58px; flex: 0 0 auto; }
 .tmr svg { width: 100%; height: 100%; transform: rotate(-90deg); }
 .tmr-bg { fill: none; stroke: var(--surface-2); stroke-width: 5; }
-.tmr-fg { fill: none; stroke: var(--brand); stroke-width: 5; stroke-linecap: round; transition: stroke-dashoffset 1s linear; }
+.tmr-fg { fill: none; stroke: var(--brand); stroke-width: 5; stroke-linecap: round; } /* steps once a second: no stroke animation (repaints every frame) */
 .tmr span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 1.1rem; }
 .tmr.urgent .tmr-fg { stroke: var(--red); }
 .tmr.urgent span { color: var(--red); }
@@ -285,3 +286,19 @@ body[data-phase='playing'] #app, body[data-phase='over'] #app { max-width: none;
 @keyframes sheet-up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 .overlay.result .ov-card { animation: sheet-up .35s ease-out; }
 :root[data-fx='lite'] .overlay.result .ov-card { animation: none; }
+
+/* Optional seat PIN (lobby setter + shield step). */
+.pin-btn { justify-self: center; display: inline-flex; gap: 6px; align-items: center; }
+.pin-btn .ico { width: 16px; height: 16px; }
+.pin-btn.on { border-color: var(--brand); color: var(--brand-2); }
+.pin-dots { display: flex; gap: 14px; justify-content: center; margin: 6px 0; }
+.pin-dots i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--brand); }
+.pin-dots i.on { background: var(--brand); }
+.pin-dots.shake { animation: pin-shake .35s ease-out; }
+@keyframes pin-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-8px); } 50% { transform: translateX(7px); } 75% { transform: translateX(-4px); } }
+:root[data-fx='lite'] .pin-dots.shake { animation: none; }
+.pin-pad { display: grid; grid-template-columns: repeat(3, 64px); gap: 10px; justify-content: center; margin: 4px auto 10px; }
+.pin-key { height: 56px; border-radius: 12px; font-size: 1.4rem; font-weight: 800; background: var(--surface-2, var(--surface)); color: var(--ink); border: 1px solid var(--line); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.pin-key .ico { width: 24px; height: 24px; }
+.pin-key:disabled { opacity: .4; cursor: default; }
+.pin-msg { min-height: 1.4em; }
