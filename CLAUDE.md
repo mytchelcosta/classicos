@@ -12,6 +12,8 @@ Cross-project changes (relay, hub, standard, brand) are coordinated from the Par
 - **Phones:** phones connect through the shared relay `wss://mimelol-relay.mytchelcosta.workers.dev` with `CLS-XXXXXXXX` room codes, every message sealed per seat (`js/seat-crypto.js`, key in the QR `#k=` fragment). Fallbacks are the local Wi-Fi server (`server.js`) and PeerJS.
 - **Language:** `public/js/i18n.js` (`pt` and `en`, same keys). `?lang=pt|en` sets the language.
 - **Lite mode:** `public/js/fx.js` (Auto / Full / Lite, `html[data-fx]`).
+- **Motion (smart TVs):** animations and transitions change only `transform` and `opacity` (no filter, box-shadow, stroke or layout properties). `tests/motion.js` enforces it.
+- **Seat PIN (rule 7):** `public/js/pin-lock.js`, optional 4 digits for phoneless seats in dominoes and naval, set in the lobby, kept in host memory only.
 
 ## Before every push
 - `npm test`: rules, payload secrecy, i18n parity, local-server security, seat crypto.

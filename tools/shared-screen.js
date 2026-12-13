@@ -36,10 +36,31 @@ if (/data-tile=/.test(await tv.evaluate(() => document.body.innerHTML))) errs.pu
 await tv.click('[data-act="shield-open"]'); await tv.waitForTimeout(200);
 await tv.locator('.shield .tile-btn:not([disabled])').first().click(); await tv.waitForTimeout(400);
 errs.push('dominoes line: ' + await tv.locator('.dline .dm').count());
+// Optional PIN (rule 7): a wrong PIN renders no private data; 3 wrong tries wait 5 s.
+await tv.click('#btn-lobby'); await pick('dominoes');
+const tap = async (sel, digits) => { for (const d of digits) await tv.click(`${sel}="${d}"]`); };
+for (const seat of ['p1', 'p2']) { await tv.click(`[data-pin="${seat}"]`); await tap('[data-pset', '1234'); await tv.click('[data-pin-save]'); await tv.waitForTimeout(100); }
+if (await tv.locator('.pin-btn.on').count() !== 2) errs.push('PIN: lobby does not show both PINs set');
+const noTiles = async (why) => { if (/data-tile=/.test(await tv.evaluate(() => document.body.innerHTML))) errs.push('LEAK: tiles in the DOM ' + why); };
+// A new game must lock the shield again, even when its key matches the last game's opening.
+await tv.click('#btn-start'); await tv.waitForTimeout(400); await noTiles('at the start of a new game');
+await tv.click('[data-act="shield-open"]'); await tv.waitForTimeout(200);
+await noTiles('at the PIN prompt');
+for (let k = 0; k < 3; k++) { await tap('[data-punlock', '9999'); await tv.waitForTimeout(100); await noTiles('after a wrong PIN'); }
+if (!(await tv.locator('[data-punlock="1"]').isDisabled())) errs.push('PIN: keypad not locked after 3 wrong tries');
+await tv.screenshot({ path: D + '/sh-pin.png' });
+await tv.waitForTimeout(5200); await tap('[data-punlock', '1234'); await tv.waitForTimeout(200);
+if (!/data-tile=/.test(await tv.evaluate(() => document.body.innerHTML))) errs.push('PIN: right PIN did not open the hand');
 await tv.click('#btn-lobby'); await pick('minas'); await tv.click('[data-mode="race"]'); await tv.click('#btn-start'); await tv.waitForTimeout(400);
-for (const seat of ['p1', 'p2']) await tv.locator(`[data-seat="${seat}"] .mc.hid[data-cell]`).first().click();
-await tv.waitForTimeout(300); await tv.screenshot({ path: D + '/sh4.png' });
-errs.push('race boards live: ' + await tv.locator('.sea-box.turn').count());
+// Both race boards take taps on the main screen (a tap may hit a mine, so compare the boards, not the turn).
+let raceLive = 0;
+for (const seat of ['p1', 'p2']) {
+  const box = tv.locator(`[data-seat="${seat}"]`); const before = await box.innerHTML();
+  await box.locator('.mc.hid[data-cell]').first().click(); await tv.waitForTimeout(200);
+  if (await box.innerHTML() !== before) raceLive++;
+}
+await tv.screenshot({ path: D + '/sh4.png' });
+errs.push('race boards live: ' + raceLive);
 console.log(errs.join('\n')); await b.close();
 const bad = errs.filter((x) => !/^(after setup|naval live|naval turn|dominoes line|race boards)/.test(x));
 if (bad.length || !errs.some((x) => /race boards live: 2/.test(x))) process.exit(1);

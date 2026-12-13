@@ -16,6 +16,8 @@
     handshake: 'M7 11 3 15l4 4M17 13l4-4-4-4M3 15h12M21 9H9',
     clock: 'M12 7v5l3 2M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0',
     close: 'M6 6l12 12M18 6 6 18',
+    lock: 'M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4',
+    back: 'M21 6H9l-6 6 6 6h12zM16 10l-4 4M12 10l4 4',
     rotate: 'M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7',
     volumeOn: 'M4 9v6h4l5 4V5L8 9H4zM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12',
     volumeOff: 'M4 9v6h4l5 4V5L8 9H4zM17 9l5 6M22 9l-5 6',

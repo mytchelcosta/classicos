@@ -32,4 +32,20 @@ assert.strictEqual(s[0].cells.find((c) => c.sel.includes('"4"')).d, 0);
 // Race boards are scoped to their own board.
 s = M.specs('resta1', { boards: [{ last: null }, { last: null }] }, { boards: [{ last: null }, { last: { from: 10, over: 17, to: 24 } }] });
 assert(s.every((x) => (x.from || x.sel).startsWith('[data-board="1"]')));
+// Smart-TV rule: animations and transitions change only transform and opacity.
+const cssDir = path.join(__dirname, '..', 'public', 'css');
+for (const f of fs.readdirSync(cssDir).filter((x) => x.endsWith('.css'))) {
+  const css = fs.readFileSync(path.join(cssDir, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const m of css.matchAll(/@keyframes\s+([\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*)[^{}]*\}/g)) {
+    for (const p of m[2].matchAll(/([a-z-]+)\s*:/g)) assert(['transform', 'opacity'].includes(p[1]), `${f}: @keyframes ${m[1]} animates ${p[1]}`);
+  }
+  for (const m of css.matchAll(/transition\s*:\s*([^;}]+)/g)) {
+    for (const part of m[1].split(',')) {
+      const prop = part.trim().split(/\s+/)[0];
+      assert(['transform', 'opacity', 'none'].includes(prop), `${f}: transition on ${prop}`);
+    }
+  }
+}
+const mo = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'motion.js'), 'utf8');
+for (const m of mo.matchAll(/animate\(\[([^\]]*)\]/g)) for (const p of m[1].matchAll(/([a-zA-Z]+)\s*:/g)) assert(['transform', 'opacity', 'offset'].includes(p[1]), `motion.js animates ${p[1]}`);
 console.log('✔ Motion: chess, checkers, trilha, backgammon, minefield and peg solitaire map to the right animations.');
