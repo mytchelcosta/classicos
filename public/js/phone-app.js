@@ -27,6 +27,7 @@
   let state = null;
   const ui = { seq: -1, sel: null, path: [], promo: null, tileSel: null, armed: null, ship: null, dir: 'h', target: null, aim: null, win: { x: 0, y: 0 }, flag: false };
   let timerEnd = null;
+  let prevView = null, prevKind = null; // last rendered view, for motion
   // Haptics: a tap on your turn, a double pulse when your own fleet takes a hit.
   function buzz(was, now) {
     if (!navigator.vibrate || !was) return;
@@ -296,7 +297,15 @@
       return;
     }
     const board = { chess: boardChess, checkers: boardCheckers, trilha: boardTrilha, naval: boardNaval, minas: boardPuzzle, resta1: boardPuzzle, backgammon: boardBackgammon, dominoes: boardDominoes }[state.kind]();
+    // Motion: the phone animates its own view (in a race, only its own board).
+    let view = state.view;
+    if (PUZZLE(state.kind) && view && view.mode === 'race') view = Object.assign({}, view, { boards: [view.boards[state.mySide]] });
+    const motion = prevKind === state.kind ? window.Motion.specs(state.kind, prevView, view) : [];
+    prevView = view ? JSON.parse(JSON.stringify(view)) : null;
+    prevKind = state.kind;
+    const snap = window.Motion.capture(root, motion);
     root.innerHTML = `${headCard()}${drawOfferCard()}<div class="pboard pboard-${state.kind}${state.paused ? ' is-paused' : ''}">${board}</div>${actionsCard()}`;
+    window.Motion.play(root, snap);
     updateTimer();
   }
 

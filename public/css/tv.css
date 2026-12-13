@@ -280,3 +280,8 @@ body[data-phase='playing'] #app, body[data-phase='over'] #app { max-width: none;
 .sound-panel { position: fixed; z-index: 45; width: 260px; display: grid; gap: 10px; padding: 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 16px 40px rgba(0,0,0,.45); }
 .sound-panel .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; }
 .sound-panel input[type=range] { width: 100%; accent-color: var(--brand); }
+
+/* Result sheet slides up */
+@keyframes sheet-up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+.overlay.result .ov-card { animation: sheet-up .35s ease-out; }
+:root[data-fx='lite'] .overlay.result .ov-card { animation: none; }

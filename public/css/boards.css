@@ -167,7 +167,7 @@ button.nc { cursor: crosshair; }
 .mark.fire .flame { fill: #e2572f; }
 .mark.fire .core { fill: #ffd36b; }
 @keyframes splash { from { transform: scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
-.nc.last ~ .mark, .mark { animation: splash .35s ease-out; }
+.mark.fresh { animation: splash .45s ease-out; }
 /* Setup preview on the phone */
 .nc.pv { background: rgba(201, 161, 90, .55); }
 .nc.pv.bad { background: rgba(194, 70, 60, .55); }
@@ -201,14 +201,14 @@ button.mc { cursor: pointer; }
 .r1, .r1-void { aspect-ratio: 1 / 1; border: 0; padding: 0; min-width: 0; border-radius: 50%; position: relative; }
 .r1 { background: radial-gradient(circle at 50% 60%, #2b1a0e, #4a2e1b 70%); box-shadow: inset 0 3px 4px rgba(0,0,0,.5); }
 button.r1 { cursor: pointer; }
-.r1.peg::after { content: ''; position: absolute; inset: 6%; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff8e6, #d9c39a 45%, #8a6d40 100%); box-shadow: 0 3px 4px rgba(0,0,0,.45); }
-.r1.can::after { box-shadow: 0 0 0 3px #e3b54f, 0 3px 4px rgba(0,0,0,.45); }
-.r1.sel::after { box-shadow: 0 0 0 5px #ffd36b, 0 3px 4px rgba(0,0,0,.45); }
+.r1 .pg { display: block; pointer-events: none; position: absolute; inset: 6%; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff8e6, #d9c39a 45%, #8a6d40 100%); box-shadow: 0 3px 4px rgba(0,0,0,.45); }
+.r1.can .pg { box-shadow: 0 0 0 3px #e3b54f, 0 3px 4px rgba(0,0,0,.45); }
+.r1.sel .pg { box-shadow: 0 0 0 5px #ffd36b, 0 3px 4px rgba(0,0,0,.45); }
 .r1.tgt { box-shadow: inset 0 0 0 3px #ffd36b; }
-.r1.last::after { box-shadow: 0 0 0 3px #c9a15a, 0 3px 4px rgba(0,0,0,.45); }
+.r1.last .pg { box-shadow: 0 0 0 3px #c9a15a, 0 3px 4px rgba(0,0,0,.45); }
 .r1.gone { box-shadow: inset 0 0 0 2px rgba(194, 70, 60, .7); }
 :root[data-fx='lite'] .r1-board { background: #6b4423; box-shadow: none; }
-:root[data-fx='lite'] .r1.peg::after { background: #d9c39a; }
+:root[data-fx='lite'] .r1 .pg { background: #d9c39a; }
 .shipart .sh-wake { fill: none; stroke: rgba(235, 248, 255, .55); stroke-width: 5; stroke-linecap: round; }
 .shipart .sh-foam { fill: rgba(235, 248, 255, .35); }
 .shipart.wreck .sh-wake, .shipart.wreck .sh-foam { display: none; }

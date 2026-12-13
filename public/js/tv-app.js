@@ -278,6 +278,7 @@
   }
 
   function renderLobby() {
+    ui.prevView = null;
     const fxPref = window.GameFX.getFxPref();
     const fxBtns = [['auto', 'fxAuto'], ['full', 'fxFull'], ['lite', 'fxLite']]
       .map(([v, k]) => `<button type="button" class="${fxPref === v ? 'active' : ''}" data-fx="${v}">${tr(k)}</button>`).join('');
@@ -641,7 +642,7 @@
         ? `<div class="row center"><div class="seg"><button type="button" class="${ui.flag ? '' : 'active'}" data-act="dig">${tr('digMode')}</button><button type="button" class="${ui.flag ? 'active' : ''}" data-act="flag">${tr('flagMode')}</button></div></div>` : '';
       return `<div class="seas seas-${st.seats.length}">${v.boards.map((b, i) => {
         const s = st.seats[i], live = !s.isBot && !s.connected && !b.done; // phoneless players race right here
-        return `<div class="sea-box ${live ? 'turn' : ''}" data-seat="${s.id}"><div class="sea-head"><span class="pc-name">${esc(s.name)}</span><span class="muted small">${b.done ? tr(b.done) : ''}</span></div>${one(b, live)}</div>`;
+        return `<div class="sea-box ${live ? 'turn' : ''}" data-seat="${s.id}" data-board="${i}"><div class="sea-head"><span class="pc-name">${esc(s.name)}</span><span class="muted small">${b.done ? tr(b.done) : ''}</span></div>${one(b, live)}</div>`;
       }).join('')}</div>${raceFlag}`;
     }
     return `<div class="board-wrap ${engine.kind}">${one(v.boards[0], Boolean(can))}${flagBtn}</div>`;
@@ -749,6 +750,12 @@
     const near = flipped() ? 1 : 0; // the seat at the bottom of the board
     const cards = !engine.twoPlayer() ? st.seats.map((s, i) => playerCard(s, i)).join('')
       : [1 - near, near].map((i) => playerCard(st.seats[i], i)).join(''); // far side first, like the board
+    // Motion: compare with the last rendered view, remember where things were, animate after.
+    const view = engine.publicView();
+    const motion = ui.prevKind === engine.kind ? window.Motion.specs(engine.kind, ui.prevView, view) : [];
+    ui.prevView = view ? JSON.parse(JSON.stringify(view)) : null;
+    ui.prevKind = engine.kind;
+    const snap = window.Motion.capture(app, motion);
     app.innerHTML = `
       <section class="table table-${engine.kind}">
         <div class="stage">${stage}${overOverlay()}${pauseOverlay()}</div>${shieldHtml()}
@@ -761,6 +768,7 @@
           <div class="pcards">${cards}</div>
         </aside>
       </section>`;
+    window.Motion.play(app, snap);
     renderCountdown();
     updateTimer();
   }
